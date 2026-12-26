@@ -1,0 +1,119 @@
+================================================================================
+ MECHANIC_CHANGES — THAY ĐỔI MECHANIC SO VỚI GỐC (do Agent B sinh ra)
+ Demo: Choose A Seat
+ Ngày: 2026-12-26
+================================================================================
+File này chỉ ghi DELTA. Agent C áp dụng: GỐC + DELTA = game demo.
+Mọi con số dưới đây là quyết định đã chốt.
+
+MỤC LỤC
+  A. Thêm mới                          [ADD-1]
+  B. Sửa đổi                           [MOD-1] - [MOD-20]
+       Tổng thể: MOD-1..4      Đợt, ghế, điểm: MOD-5..9
+       Luật ngồi: MOD-10..17   Confirm, điều khiển: MOD-18..20
+  C. Bỏ đi                             [DEL-1] - [DEL-6]
+  D. Ràng buộc kỹ thuật bắt buộc
+  E. Không được động tới
+
+--------------------------------------------------------------------------------
+A. THÊM MỚI (không có trong game gốc)
+--------------------------------------------------------------------------------
+[ADD-1] Nút "Chơi lại" ở màn kết thúc (dùng được cả khi đạt 0 sao) | Lý do: tiện chơi thử | Ưu tiên: vừa
+
+--------------------------------------------------------------------------------
+B. SỬA ĐỔI (có ở gốc nhưng làm khác đi)
+--------------------------------------------------------------------------------
+--- Tổng thể ---
+[MOD-1] Gốc: khu ghế nhìn dạng mặt cắt 2D -> Demo: 3D, xe buýt cắt nóc, camera nhìn chếch từ trên, thấy rõ MỌI ghế | Lý do: pipeline 3D | Ưu tiên: cao
+
+[MOD-2] Gốc: nhiều màn (Taxi, Limo, Rạp phim, Xe buýt, Concert, Tiệc cưới) -> Demo: chỉ 1 màn xe buýt | Lý do: giữ demo nhỏ | Ưu tiên: cao
+
+[MOD-3] Gốc: hơn 20 loại yêu cầu -> Demo: đúng 6 loại: Cửa sổ, Ngồi với <tên>, Một mình, Ngồi hàng <N>, Quên tắm, Ghét mùi hôi (luật ở MOD-11..16) | Lý do: giữ demo nhỏ | Ưu tiên: cao
+
+[MOD-4] Gốc: nhân vật hình khối (tròn, vuông, tam giác...) có mặt và chân, phân biệt bằng phụ kiện -> Demo: vẫn là khối tròn / vuông / tam giác có mắt miệng và chân, nhưng nhân vật, tên khách, màu sắc TỰ THIẾT KẾ, không sao chép gốc. Người quên tắm có đám mây mùi hôi nhỏ màu xanh trên đầu | Lý do: không dùng lại thiết kế của game gốc | Ưu tiên: cao
+
+--- Bố cục, đợt khách, sơ đồ ghế, điểm ---
+[MOD-5] Gốc: ghế ở giữa, khu chờ bên cạnh/dưới, thẻ yêu cầu góc dưới trái, sổ Confirm + điểm góc dưới phải, tiến độ đợt trên cùng -> Demo: bố cục cố định:
+        - Giữa: xe buýt (theo MOD-1)
+        - Dưới: khu khách chờ
+        - Góc dưới trái: thẻ yêu cầu
+        - Góc dưới phải: nút Confirm + điểm
+        - Trên cùng: tiến độ đợt
+        Lý do: chốt 1 bố cục cho màn xe buýt | Ưu tiên: cao
+
+[MOD-6] Gốc: số đợt chính xác chưa rõ (đợt đầu màn Taxi có 3 khách) -> Demo: 1 màn gồm 3 đợt khách, lần lượt 5 -> 6 -> 7 người (tổng 18) | Lý do: phạm vi demo | Ưu tiên: cao
+
+[MOD-7] Gốc: có màn khách cũ ở lại qua đợt sau (xe buýt, concert) -> Demo: hết mỗi đợt TẤT CẢ khách xuống xe, đợt sau bắt đầu với xe trống | Lý do: mỗi đợt là 1 câu đố độc lập | Ưu tiên: cao
+
+[MOD-8] Gốc: sơ đồ ghế xe buýt chưa rõ (có thêm chỗ đứng) -> Demo: 16 ghế = 4 hàng, mỗi hàng 2 ghế trái + lối đi + 2 ghế phải. Hàng 1 là hàng đầu xe. Không có chỗ đứng | Lý do: sơ đồ đơn giản, dễ đọc | Ưu tiên: cao
+
+[MOD-9] Gốc: cộng điểm theo số khách vui (suy đoán 1 khách vui = 1 điểm), đạt tối đa = "Perfect!", ngưỡng xếp hạng chưa rõ -> Demo:
+        - 1 khách vui = 1 điểm, tối đa 18
+        - Xong 3 đợt thì kết thúc, xếp hạng sao theo % điểm trên tổng 18:
+            dưới 50%  (0-8 điểm)   : 0 sao, vẫn xem kết quả và chơi lại được
+            từ 50%    (9-13 điểm)  : 1 sao
+            từ 75%    (14-17 điểm) : 2 sao
+            100%      (18 điểm)    : 3 sao kèm chữ "Perfect"
+        - Không có điều kiện thua, không giới hạn thời gian
+        Lý do: kết quả rõ ràng cho demo ngắn | Ưu tiên: cao
+
+--- Luật ngồi ---
+[MOD-10] Gốc: chưa rõ (vai trò của lối đi với ảnh hưởng) -> Demo: lối đi CHẶN MỌI ẢNH HƯỞNG: ghế bên kia lối đi không tính là "bên cạnh", mùi cũng không lan qua. Áp dụng cho MOD-12, MOD-13, MOD-15, MOD-16 (hệ quả: mỗi ghế chỉ có đúng 1 ghế bên cạnh theo chiều trái/phải) | Lý do: luật dễ đoán | Ưu tiên: cao
+
+[MOD-11] Cửa sổ — Gốc: khách muốn ngồi cạnh cửa sổ -> Demo: thoả khi ngồi ghế ngoài cùng bên trái hoặc ngoài cùng bên phải của hàng | Lý do: định nghĩa rõ theo sơ đồ MOD-8 | Ưu tiên: cao
+
+[MOD-12] Ngồi với <tên> — Gốc: muốn ngồi với <tên> (phạm vi ghế chưa rõ) -> Demo: thoả khi ở ghế ngay bên cạnh (trái hoặc phải) CÙNG HÀNG với người đó. Người ngồi trước, sau, chéo KHÔNG tính; bên kia lối đi không tính | Lý do: định nghĩa rõ | Ưu tiên: cao
+
+[MOD-13] Một mình — Gốc: muốn ngồi một mình (số ghế cần trống chưa rõ) -> Demo: thoả khi không có ai ở ghế bên cạnh (trái, phải) CÙNG HÀNG. Người ngồi trước, sau, chéo KHÔNG tính; bên kia lối đi không tính | Lý do: định nghĩa rõ | Ưu tiên: cao
+
+[MOD-14] Ngồi hàng <N> — Gốc: đúng hàng số N -> Demo: thoả khi ngồi ở hàng N, N từ 1 đến 4, hàng 1 là hàng đầu xe | Lý do: định nghĩa rõ | Ưu tiên: cao
+
+[MOD-15] Quên tắm — Gốc: gây mùi ra ghế xung quanh (vùng 3x3) -> Demo: KHÔNG phải yêu cầu, luôn tính là thoả; làm hôi vùng 3x3 quanh mình, gồm trước, sau, trái, phải và chéo; vùng bị lối đi cắt theo MOD-10 | Lý do: chốt phạm vi vùng ảnh hưởng | Ưu tiên: cao
+
+[MOD-16] Ghét mùi hôi — Gốc: không thích mùi hôi -> Demo: thoả khi không ngồi ở ghế nằm trong vùng hôi của MOD-15 | Lý do: định nghĩa rõ | Ưu tiên: cao
+
+[MOD-17] Gốc: mỗi khách có 1-2 yêu cầu, phản hồi ngay, khách ảnh hưởng lẫn nhau -> Demo: giữ 1-2 yêu cầu mỗi khách (trong 6 loại ở MOD-3); khách vui khi thoả TẤT CẢ yêu cầu; tính lại cho MỌI khách mỗi lần có người đổi chỗ | Lý do: chốt cách tính vui/buồn | Ưu tiên: cao
+
+--- Confirm, điều khiển ---
+[MOD-18] Gốc: xếp hết khách thì nút Confirm sáng; còn người chưa vui thì có dấu cảnh báo -> Demo: Confirm chỉ bấm được khi đã xếp hết khách của đợt; còn người chưa vui vẫn bấm được nhưng hiện cảnh báo, người chưa vui không được tính điểm | Lý do: không ép người chơi phải giải hoàn hảo | Ưu tiên: cao
+
+[MOD-19] Gốc: chỉ cần con trỏ, kéo thả khách; chọn khách thì hiện thẻ -> Demo (desktop, chuột):
+        - Kéo khách thả vào ghế trống: ngồi
+        - Thả vào ghế có người: đổi chỗ
+        - Thả ra ngoài: khách về khu chờ
+        - Rê chuột hoặc cầm khách: hiện thẻ yêu cầu, có tick từng dòng
+        Lý do: chốt thao tác cho demo desktop | Ưu tiên: cao
+
+[MOD-20] Gốc: cầm khách có ảnh hưởng thì ghế bị ảnh hưởng được tô sọc xanh -> Demo: đang cầm khách quên tắm thì tô màu các ghế sẽ bị hôi (theo MOD-15 và MOD-10) | Lý do: người chơi thấy trước hậu quả | Ưu tiên: cao
+
+--------------------------------------------------------------------------------
+C. BỎ ĐI (có ở gốc, demo không làm)
+--------------------------------------------------------------------------------
+[DEL-1] Hội thoại đầu đợt | Lý do: ngoài phạm vi
+[DEL-2] Bắp rang (và việc ăn trộm bắp) | Lý do: ngoài phạm vi
+[DEL-3] Ghế bẩn / vết bẩn, vụn bắp để lại trên ghế | Lý do: ngoài phạm vi
+[DEL-4] Mũ to che tầm nhìn | Lý do: ngoài phạm vi
+[DEL-5] Nhạc to | Lý do: ngoài phạm vi
+[DEL-6] Trẻ con (và các yêu cầu liên quan đến trẻ con) | Lý do: ngoài phạm vi
+
+--------------------------------------------------------------------------------
+D. RÀNG BUỘC KỸ THUẬT BẮT BUỘC (constraint — Agent C phải tuân)
+--------------------------------------------------------------------------------
+- Dùng ĐÚNG asset khai báo trong Assets/asset_map.json, KHÔNG tự vẽ thay (thiếu file -> primitive fallback).
+- KHÔNG convert GLB, KHÔNG dùng Python; FBXLoader nạp trực tiếp trong browser.
+- three.js r136 bản GLOBAL (không ES module) để đóng gói 1 file HTML.
+- Sản phẩm cuối: 1 file .html self-contained, mở bằng double-click.
+- Chưa có file asset nào: asset_map.json để rỗng, dựng TOÀN BỘ bằng primitive:
+    khách: khối tròn / vuông / tam giác, mắt miệng vẽ bằng canvas, có chân
+    ghế, thân xe, cửa sổ: hộp đơn giản
+    mùi hôi: đám mây nhỏ màu xanh trên đầu khách
+- Khách của từng đợt viết CỐ ĐỊNH, không random.
+- Phải có script kiểm tra mỗi đợt có ít nhất 1 cách xếp cho TẤT CẢ khách cùng vui.
+- Nhân vật, tên, màu sắc tự thiết kế, KHÔNG sao chép game gốc.
+
+--------------------------------------------------------------------------------
+E. KHÔNG ĐƯỢC ĐỘNG TỚI (giữ nguyên như gốc)
+--------------------------------------------------------------------------------
+- Phản hồi ngay khi thả: mặt vui/buồn và tick yêu cầu đổi tức thì.
+- Không khí thư giãn: không đếm giờ, không phạt.
+================================================================================

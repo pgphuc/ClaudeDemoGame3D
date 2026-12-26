@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choose A Seat</title>
+<style>
+  /* cùng bảng màu với Assets/svg: viền --ink, bóng cel lệch dưới-phải, không gradient */
+  :root{--ink:#1c1420;--cream:#fff4e2;--creamD:#e3cdae;--yellow:#ffd23a;--yellowD:#e0952a;--blue:#2f8df0;--blueD:#1a55b4;
+    --green:#2fb573;--greenD:#15794f;--red:#e8475a;--redD:#ab1730;}
+  html,body{margin:0;padding:0;width:100%;height:100%;background:#b9c99f;overflow:hidden;
+    font-family:"Segoe UI",Arial,Helvetica,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none;}
+  /* khung logic 16:9, game_core.js co giãn bằng transform */
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform:translate(-50%,-50%);overflow:hidden;}
+  #cv{display:block;width:1280px;height:720px;cursor:grab;touch-action:none;}
+  #hud,#labels,#marks{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;}
+  .icon{display:inline-block;background:50% 50%/contain no-repeat;}
+
+  .mark{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-weight:900;font-size:13px;letter-spacing:.5px;}
+  .mark.row{background:#5a5265;color:var(--cream);border:2px solid #332838;border-radius:10px;padding:2px 8px 3px;font-size:14px;letter-spacing:0;}
+  .mark.head{background:#f3d596;border:2px solid #332838;border-radius:9px;padding:0 10px 1px;font-size:12px;box-shadow:inset -3px -3px 0 #d9ae62;}
+  .mark.win{color:#2c5c70;font-size:12px;letter-spacing:.5px;text-rendering:geometricPrecision;}
+  .mark.win.left{transform:translate(-50%,-50%) rotate(-90deg);} .mark.win.right{transform:translate(-50%,-50%) rotate(90deg);}
+  .mark.aisle{color:#8b7a68;transform:translate(-50%,-50%) rotate(-90deg);}
+  .mark.wait{color:#6f5f50;font-size:12px;line-height:14px;width:84px;text-align:center;white-space:normal;}
+  .riding .wait{display:none;}
+
+  .tag{position:absolute;transform:translateX(-50%);white-space:nowrap;background:#fff;border:2px solid var(--ink);
+    border-radius:10px;padding:0 8px;font-size:13px;font-weight:800;line-height:17px;z-index:3;box-shadow:1px 2px 0 var(--ink);}
+  .tag i{font-style:normal;display:inline-block;width:14px;height:14px;line-height:14px;border-radius:50%;
+    text-align:center;color:#fff;font-size:11px;margin:0 4px 0 -4px;vertical-align:1px;}
+  .tag i.ok{background:var(--greenD);} .tag i.no{background:#d02f45;}
+  .tag.held{z-index:6;}
+  .tag.friend{background:var(--yellow);box-shadow:0 0 0 3px var(--yellow),1px 3px 0 3px var(--ink);}
+  .bubble{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;background:#ffe9e4;
+    border:2px solid var(--redD);color:var(--redD);border-radius:10px;padding:0 7px;font-size:12px;font-weight:800;line-height:17px;z-index:2;}
+  .thumb{position:absolute;box-sizing:border-box;width:42px;height:42px;line-height:36px;text-align:center;font-size:22px;border-radius:50%;
+    background-color:var(--yellow);border:3px solid var(--ink);z-index:5;box-shadow:inset -3px -4px 0 var(--yellowD),1px 2px 0 var(--ink);}
+  .thumb.icon{background-size:29px 29px;background-position:50% 45%;}
+
+  .panel,#card,#panel,#progress,#title,.result{box-sizing:border-box;background:var(--cream);border:3px solid var(--ink);
+    box-shadow:inset -4px -5px 0 var(--creamD),2px 3px 0 var(--ink);}
+  #progress{position:absolute;left:50%;top:5px;height:36px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;
+    background:var(--blue);color:#fff;border-radius:18px;padding:0 20px 3px;font-weight:900;font-size:17px;
+    box-shadow:inset -4px -5px 0 var(--blueD),2px 3px 0 var(--ink);}
+  #dots{display:flex;gap:6px;} #dots i{box-sizing:border-box;width:16px;height:16px;border-radius:50%;border:2.5px solid var(--ink);background:var(--blueD);}
+  #dots i.done{background:#fff;} #dots i.cur{background:var(--yellow);}
+  #title{position:absolute;left:14px;top:10px;font-size:22px;line-height:24px;font-weight:900;border-radius:14px;padding:5px 18px 10px 14px;}
+  #title small{display:block;font-size:12px;line-height:15px;font-weight:700;color:#6b5a62;}
+
+  #card{position:absolute;left:14px;bottom:14px;width:262px;border-radius:16px;padding:10px 14px 15px;}
+  #card.empty{font-size:13px;font-weight:700;line-height:1.6;}
+  #card h3{margin:0 0 6px;font-size:22px;font-weight:900;} #card h3 i{font-style:normal;margin-right:8px;
+    text-shadow:-1px -1px 0 var(--ink),1px -1px 0 var(--ink),-1px 1px 0 var(--ink),1px 1px 0 var(--ink);}
+  #card .portrait{display:inline-block;width:52px;height:52px;margin:-2px 10px -2px -4px;vertical-align:middle;border:3px solid var(--ink);
+    border-radius:12px;background:#bfe0e8 50% 14%/84px 84px no-repeat;}
+  .req{display:flex;gap:9px;align-items:flex-start;margin-top:7px;font-size:15px;font-weight:800;line-height:20px;}
+  .req em{flex:0 0 auto;width:20px;height:20px;border-radius:6px;background:#fff;border:2.5px solid var(--ink);
+    box-sizing:border-box;font-style:normal;font-weight:900;text-align:center;line-height:15px;color:#fff;}
+  .req.ok em{background:var(--green);}
+  .req small{display:block;font-size:11.5px;font-weight:600;color:#6b5a62;line-height:15px;}
+  .req .friend{background:var(--yellow);border-radius:5px;padding:0 5px;}
+
+  #panel{position:absolute;right:14px;bottom:14px;width:262px;border-radius:16px;padding:10px 14px 14px;text-align:center;}
+  #warn{font-size:13px;font-weight:800;min-height:36px;display:flex;align-items:center;justify-content:center;}
+  #warn.bad{background:#ffe0da;color:var(--redD);border:2px solid var(--redD);border-radius:9px;}
+  .btn{pointer-events:auto;cursor:pointer;font-family:inherit;font-size:20px;font-weight:900;border:3px solid var(--ink);
+    border-radius:13px;padding:7px 0 11px;width:100%;margin-top:7px;background:var(--green);color:#fff;
+    text-shadow:0 2px 0 var(--greenD);box-shadow:inset -4px -5px 0 var(--greenD),1px 2px 0 var(--ink);}
+  .btn:hover:enabled{background:#4bd08d;}
+  .btn:active:enabled{transform:translateY(2px);box-shadow:inset -4px -3px 0 var(--greenD);}
+  .btn:disabled{background:#e4d8c6;color:#988a90;border-color:#988a90;cursor:default;text-shadow:none;box-shadow:inset -4px -5px 0 #cfc0aa;}
+  .scoreRow{display:flex;align-items:center;gap:8px;margin-top:9px;font-weight:900;font-size:18px;}
+  #scoreThumb.icon{width:28px;height:28px;margin:-4px 0;}
+  .bar{flex:1;height:15px;box-sizing:border-box;border:2.5px solid var(--ink);border-radius:9px;overflow:hidden;background:#fff;}
+  .bar i{display:block;height:100%;width:0;background:var(--yellow);box-shadow:inset 0 -4px 0 var(--yellowD);}
+
+  #ovEnd{position:absolute;left:0;top:0;width:100%;height:100%;display:none;align-items:center;justify-content:center;
+    background:rgba(28,20,32,.66);z-index:10;pointer-events:auto;}
+  #ovEnd.show{display:flex;}
+  .result{border-width:4px;border-radius:26px;padding:22px 56px 30px;text-align:center;min-width:300px;
+    box-shadow:inset -6px -8px 0 var(--creamD),3px 5px 0 var(--ink);}
+  .result h2{margin:0 0 6px;font-size:24px;font-weight:900;}
+  #endStars{font-size:76px;line-height:1.15;color:#d8d1c2;letter-spacing:8px;} #endStars .on{color:var(--yellow);}
+  #endStars .icon{width:92px;height:89px;margin:0 3px;letter-spacing:0;vertical-align:top;} #endStars .icon:nth-child(2){transform:translateY(-8px) scale(1.12);}
+  #endScore{font-size:46px;line-height:56px;font-weight:900;}
+  #endPerfect{font-size:34px;line-height:42px;font-weight:900;color:#ff4fa8;
+    text-shadow:-2px -2px 0 var(--ink),2px -2px 0 var(--ink),-2px 2px 0 var(--ink),2px 2px 0 var(--ink),0 3px 0 var(--ink),2px 4px 0 var(--ink);}
+  #endNote{font-size:15px;font-weight:700;margin:6px 0 8px;}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="marks"></div>
+  <div id="labels"></div>
+  <div id="hud">
+    <div id="title">Choose A Seat<small>Xếp cho cả xe cùng vui</small></div>
+    <div id="progress"><span id="waveText">Đợt 1/3</span><span id="dots"><i></i><i></i><i></i></span></div>
+    <div id="card" class="empty"></div>
+    <div id="panel">
+      <div id="warn"></div>
+      <button class="btn" id="btnConfirm" type="button" disabled>Confirm</button>
+      <div class="scoreRow"><span id="scoreThumb"></span><div class="bar"><i id="scoreFill"></i></div><span id="scoreText">0/18</span></div>
+    </div>
+  </div>
+  <div id="ovEnd">
+    <div class="result">
+      <h2>Kết quả chuyến xe</h2>
+      <div id="endStars"></div>
+      <div id="endScore">0/18</div>
+      <div id="endPerfect">Perfect</div>
+      <div id="endNote"></div>
+      <button class="btn" id="btnReplay" type="button">Chơi lại</button>
+    </div>
+  </div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/fflate.min.js"></script>
+<script src="lib/NURBSUtils.js"></script>
+<script src="lib/NURBSCurve.js"></script>
+<script src="lib/FBXLoader.js"></script>
+<script src="assets_fbx.js"></script>
+<script src="game_core.js"></script>
+</body>
+</html>

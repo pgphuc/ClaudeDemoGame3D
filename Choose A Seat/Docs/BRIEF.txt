@@ -1,0 +1,106 @@
+================================================================================
+ BRIEF — DEMO: Choose A Seat (tạo mới)
+================================================================================
+BẢN NHÁP do Claude điền, bạn sửa trực tiếp. Dòng có [?] là đề xuất cần bạn chốt.
+Tham khảo cơ chế game gốc: Docs/GAME_OVERVIEW.txt
+
+MỤC LỤC
+  1. Video gameplay
+  2. Ảnh layout
+  3. Asset
+  4. Thay đổi so với gốc
+  5. Phạm vi
+  6. Luật chi tiết
+  7. Điều khiển
+  8. Không được động tới
+
+--------------------------------------------------------------------------------
+1. VIDEO GAMEPLAY
+--------------------------------------------------------------------------------
+- Nguồn: https://www.youtube.com/watch?v=the-yl0kPHQ
+- Refs/gameplay_limo.mp4: màn Limo, cắt từ 0:21 - 2:15 của video nguồn (114 giây).
+  Chú ý: kéo thả khách, thẻ yêu cầu, vùng mùi hôi, nút Confirm. Bỏ qua khung
+  webcam và các đoạn zoom do người edit video thêm vào.
+- Nhịp game: chậm = tách 1 frame/giây.
+
+--------------------------------------------------------------------------------
+2. ẢNH LAYOUT
+--------------------------------------------------------------------------------
+- Không có. Bố cục theo mô tả:
+  + Giữa: xe buýt cắt nóc, camera nhìn chếch từ trên, thấy rõ MỌI ghế.
+  + Dưới: khu khách chờ.
+  + Góc dưới trái: thẻ yêu cầu. Góc dưới phải: nút Confirm + điểm.
+  + Trên cùng: tiến độ đợt.
+
+--------------------------------------------------------------------------------
+3. ASSET
+--------------------------------------------------------------------------------
+Chưa có file nào, dựng toàn bộ bằng khối primitive:
+- khách: khối tròn / vuông / tam giác, có mắt miệng (vẽ bằng canvas) và chân
+- ghế, thân xe, cửa sổ: hộp đơn giản
+- mùi hôi: đám mây nhỏ màu xanh trên đầu khách
+
+--------------------------------------------------------------------------------
+4. THAY ĐỔI SO VỚI GỐC
+--------------------------------------------------------------------------------
+THÊM:
+- Nút "Chơi lại" ở màn kết thúc | lý do: tiện chơi thử | ưu tiên: vừa
+SỬA:
+- gốc: 2D mặt cắt -> demo: 3D nhìn chếch từ trên | lý do: pipeline 3D | ưu tiên: cao
+- gốc: nhiều màn -> demo: 1 màn xe buýt | lý do: giữ demo nhỏ | ưu tiên: cao
+- gốc: hơn 20 loại yêu cầu -> demo: 6 loại (mục 6) | lý do: như trên | ưu tiên: cao
+- Nhân vật, tên khách, màu sắc tự thiết kế, không sao chép gốc | ưu tiên: cao
+BỎ:
+- Hội thoại đầu đợt, bắp rang, ghế bẩn, mũ to, nhạc to, trẻ con | lý do: ngoài phạm vi
+
+--------------------------------------------------------------------------------
+5. PHẠM VI
+--------------------------------------------------------------------------------
+- 1 màn, 3 đợt khách (đã chốt 3 đợt): 5 -> 6 -> 7 người [?]
+- Hết mỗi đợt, tất cả khách xuống xe, đợt sau bắt đầu với xe trống. [?]
+- Xe có 16 ghế: 4 hàng, mỗi hàng 2 ghế trái + lối đi + 2 ghế phải. [?]
+- Điểm: 1 khách vui = 1 điểm, tối đa 18.
+- Kết thúc khi xong 3 đợt, xếp hạng 1-3 sao theo % điểm trên tổng (đã chốt).
+  Ngưỡng: 1 sao từ 50%, 2 sao từ 75%, 3 sao = 100% kèm chữ "Perfect". [?]
+  Dưới 50%: 0 sao, vẫn xem kết quả và chơi lại được. [?]
+- Thua khi: không có, không giới hạn thời gian.
+
+--------------------------------------------------------------------------------
+6. LUẬT CHI TIẾT
+--------------------------------------------------------------------------------
+Lối đi chặn mọi ảnh hưởng: ghế bên kia lối đi không tính là bên cạnh, mùi cũng
+không lan qua. [?]
+
+Mỗi khách có 1-2 yêu cầu trong 6 loại:
+- Cửa sổ: ngồi ghế ngoài cùng bên trái hoặc phải.
+- Ngồi với <tên>: ở ghế ngay bên cạnh (trái hoặc phải) CÙNG HÀNG với người đó.
+  Người ngồi trước, sau, chéo không tính (đã chốt).
+- Một mình: không có ai ở 2 ghế bên cạnh (trái, phải) CÙNG HÀNG. Người ngồi
+  trước, sau, chéo không tính (đã chốt).
+- Ngồi hàng <N>: hàng 1 là hàng đầu xe.
+- Quên tắm: không phải yêu cầu, luôn tính là thoả; làm hôi vùng 3x3 quanh
+  mình, tức cả trước, sau, trái, phải và chéo (đã chốt).
+- Ghét mùi hôi: không ngồi ở ghế nằm trong vùng hôi.
+
+Khách vui khi thoả TẤT CẢ yêu cầu. Tính lại cho mọi khách mỗi lần có người đổi chỗ.
+Confirm chỉ bấm được khi đã xếp hết khách; còn người chưa vui vẫn bấm được nhưng
+hiện cảnh báo, người đó không được tính điểm.
+
+BẮT BUỘC: khách từng đợt viết cố định, không random. Dùng script kiểm tra mỗi đợt
+có ít nhất 1 cách xếp cho tất cả cùng vui.
+
+--------------------------------------------------------------------------------
+7. ĐIỀU KHIỂN
+--------------------------------------------------------------------------------
+- Thiết bị: desktop, chuột. [?]
+- Kéo khách thả vào ghế trống: ngồi. Thả vào ghế có người: đổi chỗ.
+- Thả ra ngoài: khách về khu chờ.
+- Rê chuột hoặc cầm khách: hiện thẻ yêu cầu, có tick từng dòng.
+- Đang cầm khách quên tắm: tô màu các ghế sẽ bị hôi.
+
+--------------------------------------------------------------------------------
+8. KHÔNG ĐƯỢC ĐỘNG TỚI
+--------------------------------------------------------------------------------
+- Phản hồi ngay khi thả: mặt vui/buồn và tick yêu cầu đổi tức thì.
+- Không khí thư giãn: không đếm giờ, không phạt.
+================================================================================

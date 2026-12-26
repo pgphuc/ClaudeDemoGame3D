@@ -1,0 +1,113 @@
+================================================================================
+ GAME OVERVIEW — IS THIS SEAT TAKEN?
+ Nguồn: https://www.youtube.com/watch?v=the-yl0kPHQ (Aliensrock, 15:14, bản demo)
+ Ngày viết: 2026-12-26
+================================================================================
+Dựa trên phụ đề và ảnh lấy mẫu mỗi ~11 giây, không xem từng frame.
+Chỗ nào suy luận thì ghi (suy đoán).
+
+MỤC LỤC
+  1. Game là gì
+  2. Vòng lặp chơi
+  3. Các loại yêu cầu của khách
+  4. Các màn trong video
+  5. Màn hình và điều khiển
+  6. Điểm hay đáng giữ
+  7. Gợi ý phạm vi nếu làm demo
+  8. Điểm chưa chắc, cần xem lại video
+
+--------------------------------------------------------------------------------
+1. GAME LÀ GÌ
+--------------------------------------------------------------------------------
+Puzzle logic nhẹ nhàng: xếp chỗ cho một nhóm khách, mỗi người có 1-2 yêu cầu
+riêng (muốn ngồi cạnh cửa sổ, ghét mùi hôi, muốn ngồi với bạn...). Mục tiêu là
+tìm cách xếp để tất cả đều vui. Không có đồng hồ đếm giờ.
+
+--------------------------------------------------------------------------------
+2. VÒNG LẶP CHƠI
+--------------------------------------------------------------------------------
+B1) Một đợt khách xuất hiện ở khu chờ.
+B2) Chọn một khách -> thẻ hiện tên, Adult/Kid/Elder và danh sách yêu cầu.
+B3) Kéo khách vào ghế. Yêu cầu nào thoả thì được tick, mặt khách vui hoặc buồn
+    ngay lập tức. Đổi chỗ thoải mái.
+B4) Xếp hết khách thì nút Confirm sáng. Còn người chưa vui thì có dấu cảnh báo.
+B5) Confirm -> cộng điểm theo số khách vui (suy đoán: 1 khách vui = 1 điểm).
+B6) Sang đợt tiếp theo. Hết các đợt -> tổng kết; đạt điểm tối đa = "Perfect!".
+
+Điều làm game khó dần:
+- Khách ảnh hưởng lẫn nhau: chỗ đang ổn có thể hỏng khi thêm người mới.
+- Có màn khách cũ ở lại qua đợt sau (xe buýt, concert).
+- Ghế giữ lại dấu vết: vụn bắp rang, vết bẩn từ đợt trước (rạp phim).
+
+--------------------------------------------------------------------------------
+3. CÁC LOẠI YÊU CẦU CỦA KHÁCH
+--------------------------------------------------------------------------------
+Vị trí:
+- Cạnh cửa sổ / cạnh lối đi / quay mặt theo hướng xe chạy
+- Đúng hàng số N, gần giữa phòng, không ngồi xa màn hình
+- Thích đứng / thích ngồi / muốn ở sàn nhảy / không muốn nhảy / gần loa
+
+Quan hệ:
+- Muốn ngồi với <tên> / với bố mẹ / cạnh một đứa trẻ khác
+- Không muốn cạnh <tên> / cạnh trẻ con / muốn ngồi một mình
+- Muốn nói chuyện: phải ở cạnh người cũng muốn nói chuyện
+- Muốn gần cô dâu chú rể / không ngồi chung bàn với người ăn mặc sang
+
+Gây ảnh hưởng ra ghế xung quanh <-> người khó chịu với nó:
+- Quên tắm               <-> không thích mùi hôi
+- Xịt quá nhiều nước hoa <-> không thích mùi nước hoa
+- Bật nhạc to            <-> không chịu được nhạc to, muốn ngủ, muốn nói chuyện
+- Đội mũ to              <-> người ngồi sau bị che tầm nhìn
+- Ăn bắp rang            <-> trẻ con muốn ngồi cạnh để ăn trộm bắp
+- Ghế bẩn / vụn bắp      <-> không muốn ngồi ghế bẩn
+
+Đồ vật: muốn / không muốn ngồi gần món ăn cụ thể (cá, phô mai).
+
+--------------------------------------------------------------------------------
+4. CÁC MÀN TRONG VIDEO
+--------------------------------------------------------------------------------
+Màn             | Bắt đầu | Điểm tối đa | Điểm mới
+Taxi            | 0:00    | 6           | Tutorial, đợt đầu có 3 khách
+Limo            | 0:21    | 18          | Mùi hôi lan sang ghế bên cạnh
+Rạp phim        | ~2:15   | 29          | 3 hàng x 6 ghế; bắp rang, ghế bẩn, mũ to
+Xe buýt         | ~6:11   | 40          | Khách lên xuống theo trạm, chỗ đứng, nhạc to
+Concert         | ~9:28   | 38          | Xếp cả ban nhạc, sàn nhảy, loa, bàn ngồi
+Tiệc cưới       | ~11:40  | 17          | Màn đặc biệt; món ăn, chung bàn, cô dâu chú rể
+
+Tiệc cưới mở khi đạt Perfect tất cả các màn.
+
+--------------------------------------------------------------------------------
+5. MÀN HÌNH VÀ ĐIỀU KHIỂN
+--------------------------------------------------------------------------------
+- Giữa: khu ghế, nhìn dạng mặt cắt 2D.   - Bên cạnh/dưới: khu khách chờ.
+- Góc dưới trái: thẻ yêu cầu của khách.  - Góc dưới phải: sổ có Confirm + điểm.
+- Trên cùng: tiến độ các đợt.            - Góc trên trái: nút pause.
+- Điều khiển: chỉ cần con trỏ, kéo thả khách. Khi cầm khách có ảnh hưởng, các ghế
+  bị ảnh hưởng được tô sọc xanh.
+
+--------------------------------------------------------------------------------
+6. ĐIỂM HAY ĐÁNG GIỮ
+--------------------------------------------------------------------------------
+- Phản hồi tức thì: mặt vui/buồn, tick yêu cầu, câu thoại ngắn ("I can't sleep!").
+- Nhân vật là hình khối đơn giản (tròn, vuông, tam giác...) có mặt và chân, phân
+  biệt bằng phụ kiện: mũ, bắp rang, vết bẩn, má hồng = trẻ con.
+- Bảng màu ít: nền kem, ghế xanh lá, viền đậm, mỗi màn một màu nhấn.
+- Mỗi màn thêm 1-2 luật mới, luật cũ vẫn dùng lại.
+
+--------------------------------------------------------------------------------
+7. GỢI Ý PHẠM VI NẾU LÀM DEMO (đề xuất, chưa chốt)
+--------------------------------------------------------------------------------
+- 1 màn Limo hoặc Rạp phim, 3 đợt, mỗi đợt 5-7 khách.
+- 6 yêu cầu: cửa sổ, ngồi với X, một mình, quên tắm, ghét mùi hôi, đúng hàng N.
+- Khách và ghế dựng bằng khối primitive, gần như không cần FBX.
+- Nên tự thiết kế nhân vật, tên và màn riêng, chỉ học cơ chế.
+- Mỗi đợt phải có ít nhất 1 lời giải: viết sẵn tay hoặc kiểm tra bằng script.
+
+--------------------------------------------------------------------------------
+8. ĐIỂM CHƯA CHẮC, CẦN XEM LẠI VIDEO
+--------------------------------------------------------------------------------
+- Công thức tính điểm chính xác, và Confirm khi còn khách buồn thì mất gì. -> mỗi khách 1 điểm, đạt x% trên tổng số điểm thì dược rating sao tương ứng 123
+- "Ngồi một mình" nghĩa là trống mấy ghế xung quanh, có tính ghế chéo không -> chỉ tính trong cùng hàng ghế, 2 ô bên cạnh
+- Vùng lan của mùi và nhạc: mỗi loại rộng mấy ghế. -> 3x3
+- Số đợt chính xác của từng màn. -> tạm để là 3
+================================================================================

@@ -1,0 +1,191 @@
+================================================================================
+ MECHANIC_ORIGINAL — MÔ TẢ CƠ CHẾ GAME GỐC (do Agent A sinh ra)
+ Nguồn: "Is This Seat Taken?" (demo), màn LIMO, 114 frame trong Docs/frames_limo (1 fps)
+ Ngày: 2026-12-26
+================================================================================
+Bỏ qua: webcam góc trên phải; zoom do editor (f017-018, f037-043); video chèn
+(f021-023); chữ chèn (f003-005, f086). Frame f001 là cuối màn Taxi.
+Toạ độ dưới đây tính theo frame 640x360, gốc ở góc trên trái.
+
+MỤC LỤC
+  1. Thể loại & mục tiêu
+  2. Thành phần màn hình
+  3. Vòng lặp chơi
+  4. Quy tắc chi tiết (4.1 kéo thả, 4.2 thẻ, 4.3 yêu cầu, 4.4 mùi hôi,
+     4.5 xác nhận đợt)
+  5. Thông số (gồm sơ đồ ghế, danh sách khách, lời giải quan sát được)
+  6. Game feel
+  7. Điểm cần người dùng xác nhận
+
+--------------------------------------------------------------------------------
+1. THỂ LOẠI & MỤC TIÊU
+--------------------------------------------------------------------------------
+- Thể loại: puzzle logic xếp chỗ ngồi, kéo thả, không đếm giờ.
+- Mục tiêu: xếp hết khách mỗi đợt lên limo sao cho mọi người vui. Màn có 3 đợt,
+  tối đa 18 điểm (1 khách vui = 1 điểm: 5 + 6 + 7).
+- Điều kiện THUA: không quan sát được (suy đoán: không có).
+
+--------------------------------------------------------------------------------
+2. THÀNH PHẦN MÀN HÌNH (asset_map.json rỗng -> tất cả primitive)
+--------------------------------------------------------------------------------
+- Nền: kem, có hoạ tiết chấm; đường phố nhìn mặt cắt 2D, vạch đường nét đứt ở
+  trên (y~127), mép vỉa hè y~250.
+- Trên giữa (x 250-390, y 0-25): bảng xanh tiến độ, 4 chấm = 3 chặng, tam giác
+  nhỏ chỉ vị trí hiện tại; chặng đã đi là nét liền, chưa đi là chấm chấm.
+- Trên trái (27,27): nút tròn pause.
+- Giữa (x 170-470, y 113-235): limo tím mở mặt cắt, đầu xe quay PHẢI; khoang
+  khách 3 băng ghế xanh lá; bên phải là tài xế đội mũ đỏ (NPC cố định, không
+  phải ghế xếp) và vô lăng; cửa khoét giữa thành dưới; khói xả xanh bên trái.
+- Vỉa hè trái: biển báo có hình limo (x~100) và thùng rác (x~65).
+- Khu chờ: cụm khách đứng tự do trên vỉa hè ngay dưới cửa xe (x 230-400,
+  y 240-345).
+- Dưới trái (x 55-235, y 255-360): thẻ yêu cầu.
+- Dưới phải (x 450-575, y 275-360): sổ lò xo gồm nút "Confirm" (trên) và thanh
+  điểm "x/18" (dưới; icon ngón cái bên trái, ngôi sao bên phải, thanh xanh đầy
+  dần theo điểm).
+
+--------------------------------------------------------------------------------
+3. VÒNG LẶP CHƠI CHÍNH
+--------------------------------------------------------------------------------
+B1) Xe dừng, cả nhóm khách của đợt đứng trên vỉa hè; khoang ghế trống.
+B2) Di chuột vào khách -> thẻ trượt lên từ đáy trái, hiện tên + yêu cầu.
+B3) Giữ chuột kéo khách, thả vào ghế -> khách ngồi, mặt đổi biểu cảm, checkbox
+    cập nhật ngay. Khách đã ngồi vẫn nhấc lên chuyển ghế được.
+B4) Khi mọi khách của đợt đã lên ghế, nút Confirm sáng.
+B5) Bấm Confirm -> cửa đóng, xe chạy (nền cuộn), mỗi khách vui bật icon ngón
+    cái lần lượt, điểm tăng.
+B6) Xe dừng trạm mới, khách cũ đã xuống HẾT, nhóm mới đứng chờ. Lặp 3 đợt.
+B7) Sau đợt 3: chuyển sang màn tiếp (f114 zoom + mờ chồng). Bảng tổng kết của
+    màn Limo: không quan sát được.
+
+--------------------------------------------------------------------------------
+4. QUY TẮC CHI TIẾT
+--------------------------------------------------------------------------------
+4.1 Kéo thả
+- Đang đứng: hình khối có 2 mắt to + 2 chân. Con trỏ là bàn tay.
+- Đang cầm: bàn tay kẹp phía trên đầu, khách treo lủng lẳng, chân xoạc ra, mắt
+  mở to. Ở khu chờ hiện lưới ô xám mờ 6 cột x 3 hàng (x 240-390, y 262-345),
+  là vùng đứng/thả lại; biến mất khi thả (f011, f027, f110).
+- Ghế đang trỏ tới được tô xanh dương.
+- Thả vào ghế trống: snap vào ghế, loé sao nhỏ, chân ẩn, chỉ còn khối + mặt.
+- Chuyển người đã ngồi sang ghế trống khác: được (f057->f060, f106->f107).
+- Thả vào ghế CÓ NGƯỜI (đổi chỗ?): không quan sát được.
+- Thả ra ngoài ghế / trả về khu chờ: không quan sát được rõ.
+
+4.2 Thẻ yêu cầu
+- Thẻ xanh lá: tên (trái), "Adult" (phải), 1-2 dòng, mỗi dòng 1 checkbox vuông.
+- Hiện khi hover hoặc đang cầm khách; rời chuột thì trượt xuống ẩn (f046, f057).
+- Đạt: checkbox có dấu tick. Không đạt: ô trống (không có dấu X). Khách chưa
+  ngồi: ô trống.
+- Khi thẻ có "I want to be with X", một mũi tên/bàn tay VÀNG chỉ xuống đầu X,
+  dù X đang đứng hay đã ngồi (f002, f064, f103).
+
+4.3 Các loại yêu cầu (nguyên văn) và cách tính
+- "I prefer to sit in the direction of the vehicle": chỉ đạt ở băng TRÁI (mặt
+  quay về đầu xe) (f013). Băng sau ngồi ngang, băng phải quay lưng hướng chạy
+  (suy đoán: không đạt).
+- "I want to be with <tên>": đạt khi ngồi ghế kề <tên> trên cùng băng (cả 4 cặp
+  quan sát được đều thế). Qua góc giữa 2 băng: không quan sát được.
+- "I prefer a window seat": thấy đạt ở ghế của cả 3 băng (băng trái, cả 3 ghế
+  băng sau, ghế dưới băng phải). Không frame nào thấy KHÔNG đạt khi đã ngồi.
+- "I prefer to be alone": đạt khi 2 ghế kề TRONG CÙNG BĂNG đều trống. Ghế chéo
+  qua góc KHÔNG tính (f094: Kori ở ghế trái của băng sau, băng trái kín, vẫn
+  tick).
+- "I forgot to shower": là đặc tính, tự tick ngay khi ngồi (f058, f096); người
+  này toả mùi. Có thể ngồi cạnh nhau.
+- "I do not like bad smells" (chữ "not" in đậm): đạt khi ghế mình ngồi không nằm
+  trong vùng mùi của bất kỳ ai.
+- Khách vui = mọi dòng đều tick.
+
+4.4 Vùng mùi hôi
+- Chỉ thấy khi đang cầm người hôi: các ghế sẽ bị ảnh hưởng nếu thả ở vị trí
+  đang trỏ được phủ lưới ca-rô xanh dương. Buông ra thì lưới biến mất.
+- Vùng quan sát được:
+    nguồn ở trái-giữa  -> 3 ghế băng trái, KHÔNG lan sang băng sau (f044, f060)
+    nguồn ở trái-trên  -> băng trái + ghế trái của băng sau (f047, f090, f098)
+  => mô hình khớp: ghế của nguồn + ghế kề cùng băng; riêng ghế góc trái-trên và
+  ghế sau-trái coi là kề nhau. Ở f047 có thêm người hôi ngồi sẵn ở trái-giữa
+  nên lưới phủ cả trái-dưới (lưới có thể là HỢP các vùng) (suy đoán).
+- Không thấy mùi lan qua sàn trống / lối đi giữa băng trái và băng phải. Góc
+  phải (sau-phải <-> phải-trên) kề nhau theo đối xứng (suy đoán).
+- Người hôi khi chờ: vệt bẩn xám trên thân + ruồi nhỏ bay quanh.
+
+4.5 Đánh giá & xác nhận đợt
+- Đánh giá tức thì mỗi lần thả/nhấc bất kỳ ai (người khác cũng đổi mặt theo).
+- Khách không vui: mặt nhăn (mày chéo, miệng mếu) + bong bóng thoại:
+  "Where are you?" (thiếu bạn, f013), "Stinky..." (ghét mùi, f057).
+- Khách vui: mắt cười nhắm cong, cười há miệng hoặc mỉm.
+- Confirm: TẮT (chữ xám mờ) khi còn khách đứng chờ; BẬT (nền navy, chữ trắng)
+  khi đã ngồi hết (f030, f072, f112); hover đổi nền xanh lá (f031).
+- Cả 3 đợt người chơi đều làm vui hết mới bấm -> cảnh báo / Confirm khi còn
+  khách buồn: không quan sát được.
+- Sau Confirm: (0s) cửa đóng -> xe chạy, cột mốc/đèn đường trôi sang trái, khói
+  thành chuỗi chấm -> ngón cái vàng nảy trên từng khách kèm sao trắng -> ngón
+  cái bay về sổ, điểm +1 mỗi cái -> xe dừng, nhóm mới. Tổng ~4-6 giây.
+
+--------------------------------------------------------------------------------
+5. THÔNG SỐ ƯỚC LƯỢNG
+--------------------------------------------------------------------------------
+- Số ghế: 9, dạng chữ U, giữ nguyên cả 3 đợt. Tâm ghế (px):
+    Băng TRÁI (dọc, mặt quay phải):  L1(218,143)  L2(218,167)  L3(218,190)
+    Băng SAU (ngang, mặt ra người xem): B1(258,148) B2(284,148) B3(310,148)
+    Băng PHẢI (dọc, mặt quay trái):  R1(350,143)  R2(350,167)  R3(350,188)
+  L1/R1 ở trên (xa), L3/R3 ở dưới (gần).
+- Số đợt: 3. Số khách: 5 / 6 / 7. Khách không ở lại qua đợt.
+- Điểm cộng dồn: 0 -> 5 -> 11 -> 18 (đợt 3 quan sát tới lúc bấm Confirm, 11/18).
+- Khách & yêu cầu (viết tắt: DIR hướng xe, WIN cửa sổ, ALONE, SHOWER hôi,
+  NOSMELL ghét mùi, WITH x):
+  Đợt 1: Goren(DIR, WITH Olivia), Olivia(WITH Goren, WIN), David(ALONE),
+         Anna(ALONE), Charlie(WIN)
+  Đợt 2: Victor(SHOWER), Lucía(SHOWER, WIN), Jayden(NOSMELL),
+         Ausiàs(NOSMELL, WIN), João(WITH Ausiàs, WIN), Roshan(ALONE)
+  Đợt 3: Kai(SHOWER), Aria(SHOWER), Kaari(WITH Aria), Kori(ALONE),
+         Alexis(WIN), Nat(WITH Alexis, NOSMELL), Anabela(NOSMELL)
+- Lời giải quan sát được:
+  Đợt 1: {L1,L2}=Goren/Olivia, B2=David, R1=Charlie, R3=Anna
+  Đợt 2: L2=Victor, L3=Lucía, {B1,B2}=Ausiàs/João, {R1,R3}=Jayden/Roshan
+  Đợt 3: L1=Kai, L2=Kaari, L3=Aria, B1=Kori, R1=Anabela, R2=Nat, R3=Alexis
+- Nhịp độ: thong thả, hoàn toàn do người chơi.
+- Đã xem cả 114 frame (114 giây).
+
+--------------------------------------------------------------------------------
+6. ĐIỂM "GAME FEEL" ĐÁNG GIỮ
+--------------------------------------------------------------------------------
+- Khách là khối đơn giản (tròn, vuông, tam giác, thoi), viền đậm; phân biệt
+  thêm bằng mũ len, vệt bẩn. Đứng thì có chân, ngồi thì chỉ còn đầu-thân.
+- Mặt đổi ngay theo trạng thái; bong bóng thoại ngắn khi khó chịu.
+- Nhấc: chân đung đưa, bàn tay kẹp; thả: loé sao, khối nhún (suy đoán).
+- Lưới ca-rô xem trước vùng mùi ngay khi đang cầm.
+- Thẻ yêu cầu trượt lên/xuống; mũi tên vàng chỉ người bạn được nhắc tên.
+- Chuỗi thưởng khi xe chạy: ngón cái + sao bật từng người, thanh điểm đầy dần.
+- Cảnh sống: khói xả nhả liên tục, tài xế có mặt chớp/đổi biểu cảm.
+- Màu (ước lượng): nền kem #F6E2B8, limo tím #8B80D8, ghế xanh #78B393, viền
+  navy #454260, vàng thưởng #E8B12A, lưới mùi xanh dương nhạt #7FA8D0.
+
+--------------------------------------------------------------------------------
+7. ĐIỂM KHÔNG CHẮC / CẦN NGƯỜI XÁC NHẬN
+--------------------------------------------------------------------------------
+"Đề xuất" là gợi ý của Agent A, chưa được chốt.
+1. [?] Thả vào ghế có người: không quan sát được. Đề xuất: hai người đổi chỗ
+   (người từ khu chờ thì đẩy người cũ về khu chờ).
+2. [?] Thả ra ngoài ghế: không quan sát được. Đề xuất: thả ở vỉa hè thì đứng
+   chờ tại đó, chỗ khác thì bay về vị trí cũ.
+3. [?] Confirm khi còn khách buồn: không quan sát được. GAME_OVERVIEW nói có
+   dấu cảnh báo. Đề xuất: vẫn bấm được, hiện cảnh báo, khách buồn không có điểm.
+4. [?] Ghế nào là "window seat": frame cho thấy cả 3 băng đều đạt, không thấy
+   ghế nào trượt. Đề xuất: chọn (a) cả 9 ghế như gốc (suy đoán), hoặc (b) chỉ
+   định ghế cửa sổ riêng cho demo để yêu cầu có ý nghĩa.
+5. [?] Vùng mùi: ghi chú trong GAME_OVERVIEW mục 8 là "3x3", nhưng frame cho
+   thấy trái-giữa KHÔNG lan sang sau-trái (f044, f060) trong khi trái-trên thì
+   có (f047). Đề xuất: khai báo bảng kề tay: L1-L2, L2-L3, B1-B2, B2-B3, R1-R2,
+   R2-R3, L1-B1, B3-R1.
+6. [?] "With X" có tính kề qua góc (L1-B1, B3-R1) không: không quan sát được.
+   Đề xuất: không, chỉ cùng băng (giống "alone").
+7. [?] Mốc sao theo % tổng điểm (ghi chú GAME_OVERVIEW mục 8): ngưỡng x% không
+   quan sát được. Đề xuất: 1 sao >= 50%, 2 sao >= 75%, 3 sao = 100%.
+8. [?] Màn hình tổng kết sau đợt 3: không quan sát được. Đề xuất: bảng điểm,
+   sao, "Perfect!" nếu 18/18, nút chơi lại.
+9. [?] Demo dùng tên khách, nhân vật, màn tự thiết kế (GAME_OVERVIEW mục 7) hay
+   giữ nguyên danh sách quan sát được ở mục 5: cần chốt. Đề xuất: tự thiết kế,
+   giữ cơ chế và số khách 5/6/7.
+================================================================================

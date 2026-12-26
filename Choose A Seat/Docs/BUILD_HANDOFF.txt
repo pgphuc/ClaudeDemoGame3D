@@ -1,0 +1,180 @@
+================================================================================
+ BUILD_HANDOFF — TÀI LIỆU BÀN GIAO SAU BUILD (Agent C)
+ Tên game: Choose A Seat          Ngày: 2026-12-26
+================================================================================
+MỤC LỤC
+  0. Game là gì
+  1. File quan trọng
+  2. CFG / thông số layout / dữ liệu đợt
+  3. Mechanic đã chốt trong demo
+  4. Cách render asset, build & test
+  5. API debug (window.__game)
+  6. Giới hạn đã biết / việc làm tiếp
+
+--------------------------------------------------------------------------------
+0. GAME LÀ GÌ
+--------------------------------------------------------------------------------
+Puzzle xếp chỗ ngồi 3D (three.js r136), desktop, chuột, khung 16:9. Toàn bộ
+hình là ảnh 2D cùng một style (SVG -> PNG) đặt trong cảnh 3D: 10 nhân vật người,
+xe, ghế, tài xế, đường, cây, icon. Phần nào thiếu ảnh thì hiện bằng primitive cũ. Xe buýt cắt nóc 16 ghế, 3 đợt khách 5/6/7. Kéo khách vào ghế sao cho thoả
+yêu cầu của từng người, bấm Confirm, xe chạy, cộng 1 điểm mỗi khách vui (tối đa
+18), cuối màn chấm sao. Không đếm giờ, không có điều kiện thua.
+
+--------------------------------------------------------------------------------
+1. FILE QUAN TRỌNG
+--------------------------------------------------------------------------------
+ROOT = C:/JoyCraft_Projects/ClaudeDemoGame3D/Choose A Seat
+- Sản phẩm cuối (self-contained): ROOT/Choose A Seat.html
+- Source: ROOT/src/
+    game_core.js  Phần 1: luật + dữ liệu đợt (thuần, Node require được)
+                  Phần 2: cảnh 3D, kéo thả, HUD, xe chạy, window.__game
+    game.html     khung stage/canvas, CSS, HUD, màn kết quả
+    tools/check_levels.js, test_win.js, test_rules.js, test_drag.js
+    tools/run.sh, tools/build_single.js, lib/
+    tools/render_svg.js  SVG -> PNG + ghi danh sách key vào asset_map.json
+    tools/art/           code vẽ SVG: kit.js (nét, bóng dùng chung), gen.js + rest.js
+                         (nhân vật, mây hôi), env.js (môi trường, icon)
+    assets_fbx.js        tự sinh từ PNG (window.FBX_TEX), không sửa tay
+- Asset: ROOT/Assets/
+    svg/<key>.svg        nguồn nhân vật: lan minh ha khoa vy nga phuc dung tam quan
+                         lớp: #legs, #back, #face-idle|happy|sad|held, #front
+    svg/fx_stink.svg     đám mây mùi hôi
+    svg/env_*.svg        môi trường: road bus door seat seat_on zone driver platform
+                         sign tree1-3 bush lamp bench hydrant
+    svg/fx_*.svg         arrow thumb star star_off
+                         (data-out trong SVG = cỡ PNG)
+    <key>_<mood>.png     thân + mặt, không chân; <key>_legs.png: chân; 320x320
+    asset_map.json       danh sách key được nhúng
+- Spec đầu vào: ROOT/Docs/MECHANIC_ORIGINAL.txt, MECHANIC_CHANGES.txt
+
+--------------------------------------------------------------------------------
+2. CFG / THÔNG SỐ LAYOUT / DỮ LIỆU ĐỢT
+--------------------------------------------------------------------------------
+CFG (đầu phần 2 của game_core.js):
+  W, H = 1280x720       khung logic, co giãn theo cửa sổ bằng CSS scale
+  PX = 80               pixel / đơn vị (camera orthographic)
+  ELEV = 55 độ          góc nhìn chếch xuống
+  CENTER_Z              dịch cảnh lên/xuống
+  SEAT_X, ROW_Z         vị trí cột ghế và hàng ghế (hàng 1 ở trên = đầu xe)
+  WAIT_Z, WAIT_DX       khu chờ (hàng ngang dưới xe)
+  HOLD_Y                độ cao khách đang cầm
+  SPRITE, SPRITE_FOOT   cỡ ảnh nhân vật; mép dưới thân trong khung SVG 240x240
+  SEAT_DROP             hạ khách + nhãn khi ngồi (px)
+  GRIP                  điểm nắm trên thân khi cầm
+  PICK_HALF_W           nửa bề ngang vùng bắt khách (px), bề cao theo hình
+  SEAT_CELL_UP          tâm ô ghế so với điểm neo (px): hình ghế và vùng thả cùng tâm
+  SEAT_HALF_W/H         nửa ô nhận thả vào ghế (px)
+  RIDE                  thời lượng đóng cửa / chạy / ngón cái / khách xuống
+PROPS (cạnh phần dựng cây): vị trí cây và vật ven đường, lặp mỗi 18 đơn vị.
+Thứ tự che của ảnh do renderOrder, ghi ở đầu phần dựng cảnh.
+Đánh số ghế: seat = (hàng-1)*4 + cột; cột 0,1 bên trái lối đi, 2,3 bên phải.
+
+Độ khó: mảng WAVES trong phần luật (name, shape, color, reqs). Tên phải không
+trùng trong cùng đợt vì "with" tra theo tên. Tên nối với ảnh qua bảng ART (phần
+2); shape + color chỉ dùng cho khối dự phòng khi thiếu ảnh. Sửa xong chạy
+check_levels.js và cập nhật mảng SOL trong test_win.js (test_drag.js dùng lời giải đợt 1).
+
+  Đợt 1: Lan(hàng 1, cửa sổ) Minh(với Lan) Hà(một mình, hàng 2)
+         Khoa(cửa sổ) Vy(với Khoa)
+         -> 48 lời giải / 524.160 cách xếp (0,00916%)
+  Đợt 2: Tâm(quên tắm, cửa sổ) Quân(quên tắm, hàng 3) Vy(ghét mùi, hàng 3)
+         Hà(ghét mùi, cửa sổ) Phúc(với Vy, cửa sổ) Nga(một mình, hàng 2)
+         -> 172 / 5.765.760 (0,00298%)
+  Đợt 3: Tâm(quên tắm, hàng 2) Quân(quên tắm, với Tâm) Lan(ghét mùi, cửa sổ)
+         Khoa(ghét mùi, hàng 2) Minh(ghét mùi, với Khoa)
+         Nga(một mình, hàng 3) Dũng(hàng 1, một mình)
+         -> 384 / 57.657.600 (0,00067%)
+
+--------------------------------------------------------------------------------
+3. MECHANIC ĐÃ CHỐT TRONG DEMO
+--------------------------------------------------------------------------------
+1) Xe buýt 16 ghế = 4 hàng x (2 ghế + lối đi + 2 ghế), tài xế là NPC trang trí
+   [MOD-1, MOD-8].
+2) Lối đi chặn mọi ảnh hưởng [MOD-10].
+3) Sáu loại yêu cầu, mỗi khách 1-2 [MOD-3, MOD-17]; vui khi thoả tất cả:
+   - Cửa sổ: cột ngoài cùng trái hoặc phải [MOD-11]
+   - Ngồi với X: ghế bên cạnh CÙNG HÀNG; trước/sau/chéo không tính, không qua
+     lối đi (user đổi sau khi chơi thử, thay cho định nghĩa trong MOD-12). Mỗi
+     ghế chỉ có 1 ghế cạnh, nên không xếp được chuỗi A với B, C với B
+   - Một mình: ghế bên cạnh cùng hàng trống; trước/sau/chéo không tính [MOD-13]
+   - Hàng N: hàng 1 là đầu xe [MOD-14]
+   - Quên tắm: luôn đạt khi đã ngồi; làm hôi 3x3 quanh mình, bị lối đi cắt
+     [MOD-15]
+   - Ghét mùi: không ngồi trong vùng hôi [MOD-16]
+4) Mặt, tick, dấu trên nhãn tên đổi ngay khi thả/nhấc; khách chưa ngồi không
+   tick. Khách đang cầm không được tính là đang ngồi.
+5) Thả vào ghế trống: ngồi. Ghế sang ghế có người: đổi chỗ. Thả ra ngoài: về
+   chỗ đứng riêng ở khu chờ [MOD-19].
+6) Rê hoặc cầm khách: thẻ góc dưới trái; "Ngồi với X" đánh dấu X bằng mũi tên
+   vàng + nhãn tên vàng.
+7) Cầm khách quên tắm trên 1 ghế: tô ca-rô xanh lá vùng sẽ hôi [MOD-20].
+   Bấm rồi nhả tại chỗ (dưới 5 px) thì khách giữ nguyên chỗ.
+8) Confirm chỉ bấm được khi đã xếp hết; còn người buồn thì hiện số người chưa
+   vui, vẫn bấm được, họ không có điểm [MOD-18].
+9) 3 đợt 5/6/7, đợt nào cũng bắt đầu với xe trống [MOD-6, MOD-7].
+10) Sao: <50% 0 sao, từ 50% 1 sao, từ 75% 2 sao, 100% 3 sao + "Perfect"
+    [MOD-9]. Nút "Chơi lại" [ADD-1].
+
+Quyết định bổ sung (user đã duyệt):
+  Q1. Khu chờ -> ghế có người: khách mới ngồi, người cũ về khu chờ. Ghế -> ghế
+      có người: đổi chỗ.                                     (hàm drop)
+  Q2. Khách đã ngồi mà chưa vui có bong bóng thoại tiếng Việt theo lý do chưa
+      thoả đầu tiên.                                         (hàm complaint)
+  Q3. Không có nút pause.
+  Q4. Sau Confirm: cửa đóng, xe chạy, ngón cái bật lần lượt trên khách vui và
+      điểm tăng dần, xe dừng, khách xuống hết, đợt mới. Đo được 4,35-4,8 giây
+      với đợt đủ khách vui; khoá input trong lúc đó. Sau đợt 3: màn kết quả
+      (điểm x/18, sao, "Perfect" nếu 18/18, "Chơi lại").     (confirm, stepRide)
+
+--------------------------------------------------------------------------------
+4. CÁCH RENDER ASSET, BUILD & TEST
+--------------------------------------------------------------------------------
+Chạy bằng Git Bash, đường dẫn kiểu C:/...
+
+  R="C:/JoyCraft_Projects/ClaudeDemoGame3D/Choose A Seat"
+  node "$R/src/tools/check_levels.js"
+  bash "$R/src/tools/run.sh" "$R/src/game.html" "<thư mục tạm>/win.png" 4000 \
+       "$R/src/tools/test_win.js" --window-size=1280,720
+  (thay test_win.js bằng test_rules.js / test_drag.js; chỉ chụp ảnh thì truyền "")
+  node "$R/src/tools/build_single.js" "$R/src" "$R/Choose A Seat.html"
+
+Sửa hình: sửa trong src/tools/art rồi chạy lần lượt, sau đó build lại. (Sửa thẳng file
+SVG cũng được, nhưng chạy lại gen.js/env.js sẽ ghi đè.)
+
+  node "$R/src/tools/art/gen.js"
+  node "$R/src/tools/art/env.js"
+  node "$R/src/tools/render_svg.js"
+  node "$R/../.claude/pipeline/scripts/embed_fbx.js" "$R/Assets" "$R/src/assets_fbx.js"
+
+Mỗi test trả về pass=true và fails=[] khi đạt. Ảnh nạp bất đồng bộ: khung hình được
+giấu tới khi đủ ảnh; thiếu hoặc hỏng ảnh nào thì phần đó hiện bằng khối cũ.
+
+--------------------------------------------------------------------------------
+5. API DEBUG (window.__game)
+--------------------------------------------------------------------------------
+  CFG, Rules, WAVES
+  state: wave, phase ('place' | 'ride' | 'result'), score, stars, seatOf[], held,
+         hover, hoverSeat, friend, zone[], eval[]
+  place(tên|chỉ số, ghế), unplace(tên|chỉ số), confirm(), reset()
+  step(dt), finishRide() (chạy đồng bộ hết chuỗi xe, trả số giây), render()
+  pending(), unhappy(), guestInfo(tên)
+  guestClientPos(tên), seatClientPos(ghế)  toạ độ client cho PointerEvent
+
+--------------------------------------------------------------------------------
+6. GIỚI HẠN ĐÃ BIẾT / VIỆC LÀM TIẾP
+--------------------------------------------------------------------------------
+- Mới kiểm bằng Chrome headless (software GL, không shadow) và sự kiện pointer
+  do script dispatch. Chưa có người chơi thử bằng chuột thật, chưa đo FPS, chưa
+  thử trên trình duyệt khác.
+- Chuyển động (xe chạy, cửa đóng, khách xuống xe, nhún, mây mùi) mới kiểm qua
+  state và ảnh tĩnh, chưa xem chạy thực.
+- Không có âm thanh.
+- Chỉ hỗ trợ chuột trên desktop; không thiết kế cho màn dọc.
+- Nhân vật cao gần bằng bước hàng ghế: nhãn tên che phần chóp tóc/mũ của người ngồi
+  ngay sau (nơ của Lan gần như khuất), bong bóng thoại che ngực người đang buồn.
+  Mặt và tên không bị che.
+- Mười người dùng chung một dáng tay giơ và một bộ khuôn biểu cảm.
+- Chữ HUD dùng font hệ thống (Segoe UI), máy không có sẽ ra Arial.
+- Chrome headless (software GL, 1280x720): khoảng 10 ms/khung, trước khi có ảnh môi
+  trường là khoảng 7,5 ms. Chưa đo trên GPU thật.
+================================================================================
