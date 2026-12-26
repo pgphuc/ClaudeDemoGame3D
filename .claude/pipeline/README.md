@@ -137,9 +137,9 @@ Giao cho 1 agent với role `agents/C_build.md`.
 Kiểm tra thủ công sau khi C báo xong:
 ```bash
 # Chụp ảnh trạng thái đầu (kiểm layout)
-bash "$SRC/tools/run.sh" "$SRC/game.html" "$SRC/tools/out.png" 2600 "" 200 460 940
+bash "$SRC/tools/run.sh" "$SRC/game.html" "$SRC/tools/out.png" 2600
 # Chạy 1 kịch bản tới WIN
-bash "$SRC/tools/run.sh" "$SRC/game.html" "$SRC/tools/win.png" 800 "$SRC/tools/test_win.js" 300
+bash "$SRC/tools/run.sh" "$SRC/game.html" "$SRC/tools/win.png" 800 "$SRC/tools/test_win.js"
 # Đóng gói 1 file (đặt ngay trong project)
 node "$SRC/tools/build_single.js" "$SRC" "$ROOT/<TenDemo>.html"
 ```
