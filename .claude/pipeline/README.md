@@ -11,7 +11,7 @@ có **input/output riêng** và bàn giao nhau qua file `.txt` — để tiết 
 ## 0. Sơ đồ luồng
 
 ```
-       [5 file .fbx]                 [video .mp4]            [yêu cầu của bạn]
+       [.fbx + map]                  [video .mp4]            [yêu cầu của bạn]
             |                             |                         |
    (script) embed_fbx.js        (script) extract_frames.sh         |
             |                             |                         |
@@ -72,15 +72,16 @@ có **input/output riêng** và bàn giao nhau qua file `.txt` — để tiết 
 
 ### Bước 0 — nạp biến đường dẫn (chỉ 1 dòng)
 ```bash
-source "D:/Project/ClaudeDemoGame3D/.claude/pipeline/config.sh"
+source ".claude/pipeline/config.sh" <TenDemo>   # chạy từ gốc repo
 ```
 File `config.sh` định nghĩa sẵn: `ROOT, ASSETS, REFS, DOCS, SRC, PIPE`.
-Đổi project sau này → **chỉ sửa `config.sh`**, không động vào README/script.
+`<TenDemo>` = tên thư mục ngay dưới gốc repo (phải tạo trước). Demo đã chọn được nhớ lại:
+`source ".claude/pipeline/config.sh"` không tham số sẽ dùng lại demo gần nhất.
 
-Cấu trúc project hiện tại (`SandDropDemo`):
+Cấu trúc một project (ví dụ `SandDropDemo`):
 ```
 SandDropDemo/
-├── Assets/   (5 file .fbx)                    -> $ASSETS
+├── Assets/   (.fbx + texture + asset_map.json) -> $ASSETS
 ├── Refs/     (gameplay_*.mp4, Layout_*.jpg)   -> $REFS
 ├── Docs/     (các .txt + frames tách ra)      -> $DOCS
 └── src/      (engine template = engine_template)  -> $SRC   (xem Bước 0b)
@@ -97,9 +98,13 @@ cp -r "$PIPE/engine_template/." "$SRC"
 ```bash
 node "$PIPE/scripts/embed_fbx.js" "$ASSETS" "$SRC/assets_fbx.js"
 ```
-✅ **PASS khi:** in `+ <key> <- <file>.fbx` cho mỗi key trong `ASSET_MAP` có file, và `ĐÃ GHI: .../assets_fbx.js`.
+✅ **PASS khi:** in `+ <key> <- <file>.fbx` cho mỗi key trong `fbx` của `asset_map.json` có file, và `ĐÃ GHI: .../assets_fbx.js`.
 ⚠️ Dòng `- <key> THIẾU: ...` = file chưa có → script BỎ QUA key đó (không lỗi); game dùng
-primitive fallback qua `AssetLoader`. Bộ key/tên file theo project: sửa bảng `ASSET_MAP` trong `embed_fbx.js`.
+primitive fallback qua `AssetLoader`. Bộ key/tên file theo project: khai báo trong `$ASSETS/asset_map.json`
+(thiếu hoặc hỏng file này → script exit 1):
+```json
+{ "fbx": { "hero": "HeroKuLou.fbx" }, "textures": ["hero", "floor"] }
+```
 
 ### Bước 2 — (CƠ HỌC) tách frame video → ảnh
 ```bash
@@ -110,7 +115,7 @@ bash "$PIPE/scripts/extract_frames.sh" "$REFS/gameplay_1_game_1.mp4" "$DOCS/fram
 
 ### Bước 3 — Agent A: phân tích gameplay
 Giao cho 1 agent với role `agents/A_analyze_gameplay.md`.
-- **Input đưa vào:** `$DOCS/frames_g1/`, ảnh `$REFS/Layout_*.jpg` + `$REFS/Ảnh của level demo.jpg`, template `MECHANIC_ORIGINAL.txt`.
+- **Input đưa vào:** `$DOCS/frames_g1/`, ảnh `$REFS/Layout_*.jpg` + `$REFS/Ảnh của level demo.jpg`, `$ASSETS/asset_map.json`, template `MECHANIC_ORIGINAL.txt`.
 - **Yêu cầu output:** ghi file `$DOCS/MECHANIC_ORIGINAL.txt`.
 
 ✅ **PASS khi:** file tồn tại, mọi mục template có nội dung (hoặc ghi "không quan sát
@@ -136,10 +141,10 @@ bash "$SRC/tools/run.sh" "$SRC/game.html" "$SRC/tools/out.png" 2600 "" 200 460 9
 # Chạy 1 kịch bản tới WIN
 bash "$SRC/tools/run.sh" "$SRC/game.html" "$SRC/tools/win.png" 800 "$SRC/tools/test_win.js" 300
 # Đóng gói 1 file (đặt ngay trong project)
-node "$SRC/tools/build_single.js" "$SRC" "$ROOT/SandDrop.html"
+node "$SRC/tools/build_single.js" "$SRC" "$ROOT/<TenDemo>.html"
 ```
 ✅ **PASS khi:** `run.sh` in `ready=true`; ảnh `out.png` đúng layout; `test_win.js` in
-`CODE_RESULT: {won:true,...}`; mở `SandDrop.html` (double-click) chơi được.
+`CODE_RESULT: {won:true,...}`; mở `<TenDemo>.html` (double-click) chơi được.
 ❌ **Bẫy đường dẫn:** nếu `ERR_FILE_NOT_FOUND` → đang truyền `/c/Users/...`; phải là `C:/Users/...`.
 
 ### Bước 6 — Agent D: fix bug & tinh chỉnh
@@ -155,11 +160,11 @@ chứng minh bug hết; KHÔNG chấp nhận tuyên bố "đã fix" mà không c
 ## 4. Checklist tổng (in ra mà tick)
 
 - [ ] B0 `source config.sh` xong; engine template đã copy vào `$SRC` (lib/, tools/, game.html).
-- [ ] B1 `assets_fbx.js` sinh ra, đủ 5 asset.
+- [ ] B1 `assets_fbx.js` sinh ra, đủ asset khai báo trong `asset_map.json`.
 - [ ] B2 frame video tách xong.
 - [ ] B3 `MECHANIC_ORIGINAL.txt` đầy đủ, đã chốt các điểm suy đoán.
 - [ ] B4 `MECHANIC_CHANGES.txt` có ID + ràng buộc.
-- [ ] B5 `run.sh` ready=true, layout đúng, test_win `won:true`, `SandDrop.html` mở được.
+- [ ] B5 `run.sh` ready=true, layout đúng, test_win `won:true`, `<TenDemo>.html` mở được.
 - [ ] B6 Bug fix có bằng chứng ảnh/test, handoff cập nhật.
 
 ---
@@ -177,7 +182,7 @@ chứng minh bug hết; KHÔNG chấp nhận tuyên bố "đã fix" mà không c
 
 ## 6. Mở rộng cho game KHÁC (không chỉ Jelly Drop)
 
-- Đổi bảng `ASSET_MAP` trong `embed_fbx.js` cho bộ FBX mới.
+- Tạo `Assets/asset_map.json` cho demo mới (khai báo bộ FBX + texture).
 - Copy `engine_template/` làm template khởi đầu; Agent C viết lại `game_core.js` theo
   spec mới nhưng giữ nguyên `lib/` + `tools/`.
 - Mỗi game giữ 1 bộ 3 file `.txt` riêng (ORIGINAL / CHANGES / HANDOFF) cạnh source.

@@ -6,7 +6,7 @@
 ## INPUT (chỉ nhận những thứ này)
 - Thư mục frame ảnh đã tách từ video (xem `scripts/extract_frames.sh`).
 - Ảnh layout tham chiếu (vd `Layout_1_Game_1.jpg`).
-- Danh sách 5 asset FBX có sẵn: jelly, jar (lọ), lid (nắp), frame (khung), belt (băng chuyền).
+- Danh sách asset của demo: `Assets/asset_map.json` (key → file .fbx, và các key texture).
 - Template: `templates/MECHANIC_ORIGINAL.txt`.
 
 ## OUTPUT (chỉ sinh đúng cái này)
@@ -17,7 +17,7 @@
 1. Xem các frame theo thứ tự, suy ra CORE LOOP và các RULE (đầu vào, rơi, gom
    màu, lọ đầy, thay lọ, điều kiện WIN).
 2. Ước lượng thông số: kích thước lưới, số màu, số lọ, nhịp độ.
-3. Map từng phần màn hình vào 5 asset FBX có sẵn.
+3. Map từng phần màn hình vào các key trong `asset_map.json`; phần chưa có asset → ghi "primitive".
 4. Đánh dấu rõ phần nào là **(suy đoán)** vì không nhìn rõ.
 5. Điền vào template, mục 7 liệt kê các điểm cần người dùng xác nhận.
 

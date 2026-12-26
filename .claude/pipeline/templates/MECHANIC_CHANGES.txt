@@ -26,7 +26,7 @@ C. BỎ ĐI (có ở gốc, demo không làm)
 --------------------------------------------------------------------------------
 D. RÀNG BUỘC KỸ THUẬT BẮT BUỘC (constraint — Agent C phải tuân)
 --------------------------------------------------------------------------------
-- Dùng ĐÚNG 5 asset FBX, KHÔNG tự vẽ thay.
+- Dùng ĐÚNG asset khai báo trong Assets/asset_map.json, KHÔNG tự vẽ thay (thiếu file -> primitive fallback).
 - KHÔNG convert GLB, KHÔNG dùng Python; FBXLoader nạp trực tiếp trong browser.
 - three.js r136 bản GLOBAL (không ES module) để đóng gói 1 file HTML.
 - Sản phẩm cuối: 1 file .html self-contained, mở bằng double-click.

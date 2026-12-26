@@ -1,0 +1,17 @@
+{
+  "fbx": {
+    "hero": "HeroKuLou.fbx",
+    "monster_flower": "ShiRenHua_Skin.fbx",
+    "monster_bug": "ShaChong_Skin.fbx",
+    "monster_slime": "Slime_Skin.fbx",
+    "arrow": "arrow_normal.fbx",
+    "wall": "wall.fbx"
+  },
+  "textures": [
+    "hero", "monster_flower", "monster_bug", "monster_slime", "arrow", "floor", "wall",
+    "skill_fire", "skill_ice", "skill_thunder", "skill_poison",
+    "vfx_trail_fire", "vfx_trail_ice", "vfx_trail_thunder", "vfx_trail_poison",
+    "vfx_ring", "vfx_bolt", "vfx_spark", "vfx_glow",
+    "vfx_mask_fire", "vfx_mask_ice", "vfx_mask_thunder", "vfx_mask_poison"
+  ]
+}

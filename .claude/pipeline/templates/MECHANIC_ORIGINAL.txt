@@ -20,7 +20,7 @@ Mọi con số (tốc độ, số ô, số lọ...) ghi rõ; nếu suy đoán ->
 - Vùng trên: <vd: tranh pixel-art / lưới màu>
 - Vùng giữa: <vd: phễu + băng chuyền>
 - Vùng dưới: <vd: các lọ chứa>
-- Asset FBX dùng cho từng phần: jelly=<?> jar=<?> lid=<?> frame=<?> belt=<?>
+- Asset FBX dùng cho từng phần: <key trong asset_map.json>=<phần nào>; chưa có asset -> primitive
 
 --------------------------------------------------------------------------------
 3. VÒNG LẶP CHƠI CHÍNH (core loop, theo thứ tự)

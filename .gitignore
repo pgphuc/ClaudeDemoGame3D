@@ -4,3 +4,6 @@
 # Video gameplay gốc & frame tách ra (nặng; tách lại bằng .claude/pipeline/scripts/extract_frames.sh)
 */Refs/*.mp4
 */Docs/frames_*/
+
+# Demo đang chọn của pipeline (riêng từng máy)
+.claude/pipeline/.active_demo

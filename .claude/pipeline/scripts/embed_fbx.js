@@ -1,8 +1,10 @@
 /*
  * embed_fbx.js  —  PHẦN CƠ HỌC, KHÔNG CẦN AGENT/LLM.
  * --------------------------------------------------------------------------
- * Nhúng 5 file .fbx (ASCII) thành base64 -> sinh ra assets_fbx.js dạng:
- *     window.FBX = { jelly, jar, lid, frame, belt };   // mỗi giá trị là base64
+ * Nhúng các file khai báo trong <srcDir>/asset_map.json thành base64 -> sinh ra
+ * assets_fbx.js dạng:
+ *     window.FBX = { <key>: base64, ... };
+ *     window.FBX_TEX = { <key>: data URI, ... };
  *
  * Trong game, FBXLoader nạp trực tiếp trong browser (KHÔNG convert GLB,
  * KHÔNG cần Python). Cách decode phía game (tham khảo, đặt trong game_core.js):
@@ -18,47 +20,17 @@
  * CÁCH CHẠY:
  *     node embed_fbx.js "<thư-mục-chứa-fbx>" "<đường-dẫn-assets_fbx.js-output>"
  * Ví dụ:
- *     node embed_fbx.js "D:/Projects/ProjectDemoGame/SandDropDemo/Assets" \
- *                       "D:/Projects/ProjectDemoGame/SandDropDemo/src/assets_fbx.js"
+ *     node embed_fbx.js "$ASSETS" "$SRC/assets_fbx.js"
  * --------------------------------------------------------------------------
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
-// Map: tên key trong window.FBX  ->  tên file .fbx gốc.
-// Nếu bạn đổi tên asset, chỉ cần sửa bảng này.
-// ArcheroDemo VÒNG D-3: tên file THỰC TẾ do user export từ Unity (FBX Exporter,
-// Binary). Thiếu file -> BỎ QUA (game dùng primitive fallback qua AssetLoader),
-// không exit. KHÔNG có wall.fbx -> luôn bị bỏ qua (đúng như trước).
-// [VÒNG D-3b] BỎ 'floor' khỏi ASSET_MAP: Mesh_ShenMiaoRoom_13x25.fbx là 1 tranh
-// nguyên phòng KHÔNG lát được (xem BUILD_HANDOFF nhật ký D-3b) — sàn quay lại
-// plane primitive, texture crop từ floor.png dựng runtime trong game_core.js.
-// KHÔNG xoá floor.fbx khỏi Assets/, chỉ không nhúng nữa (giảm ~1.3 MB).
-const ASSET_MAP = {
-  hero:           'HeroKuLou.fbx',
-  monster_flower: 'ShiRenHua_Skin.fbx',
-  monster_bug:    'ShaChong_Skin.fbx',
-  monster_slime:  'Slime_Skin.fbx',
-  arrow:          'arrow_normal.fbx',
-  wall:           'wall.fbx',
-};
-
-// [VÒNG D-3] Texture PNG/JPG đã đổi tên theo vai trò (<key>.png / <key>.jpg)
-// nằm cùng thư mục Assets. Có thì nhúng base64 data URI vào window.FBX_TEX[key]
-// để game_core.js gán qua FBXLoader.setURLModifier(); không có thì bỏ qua
-// (giữ nguyên hành vi cũ — không lỗi).
-// [VÒNG D-3b] TEX_KEYS tách RIÊNG khỏi ASSET_MAP: 'floor' không còn .fbx nhưng
-// floor.png VẪN PHẢI nhúng (dùng làm crop texture runtime cho sàn primitive) —
-// nếu lặp theo Object.keys(ASSET_MAP) như cũ sẽ BỎ SÓT floor.png vì 'floor' đã
-// bị xoá khỏi ASSET_MAP ở trên.
-// [VÒNG D-5] Thêm icon 4 skill (skill_*) + texture VFX (vfx_*) crop/copy từ
-// Archero2_Sources — chỉ là texture, không có .fbx đi kèm.
-const TEX_KEYS = ['hero', 'monster_flower', 'monster_bug', 'monster_slime', 'arrow', 'floor', 'wall',
-  'skill_fire', 'skill_ice', 'skill_thunder', 'skill_poison',
-  'vfx_trail_fire', 'vfx_trail_ice', 'vfx_trail_thunder', 'vfx_trail_poison',
-  'vfx_ring', 'vfx_bolt', 'vfx_spark', 'vfx_glow',
-  'vfx_mask_fire', 'vfx_mask_ice', 'vfx_mask_thunder', 'vfx_mask_poison'];
+// <srcDir>/asset_map.json (riêng từng demo): { "fbx": {key: tên file}, "textures": [key] }
+//   fbx      : key trong window.FBX -> tên file .fbx.
+//   textures : các key tìm <key>.png/.jpg/.jpeg; tách riêng khỏi fbx vì có texture
+//              không có .fbx đi kèm.
 const TEX_EXTS = ['.png', '.jpg', '.jpeg'];
 const TEX_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
 
@@ -70,9 +42,23 @@ function main() {
     process.exit(1);
   }
 
+  // Đọc bảng asset của demo; thiếu/hỏng -> exit 1 trước khi ghi output.
+  const assetMapPath = path.join(srcDir, 'asset_map.json');
+  let assetMap;
+  try {
+    assetMap = JSON.parse(fs.readFileSync(assetMapPath, 'utf8'));
+    if (!assetMap || typeof assetMap !== 'object') throw new Error('nội dung không phải object');
+  } catch (error) {
+    console.error(`LỖI: không đọc được ${assetMapPath}: ${error.message}`);
+    console.error('Ví dụ format: { "fbx": { "hero": "HeroKuLou.fbx" }, "textures": ["hero", "floor"] }');
+    process.exit(1);
+  }
+  const fbxFiles = assetMap.fbx || {};
+  const textureKeys = assetMap.textures || [];
+
   const out = {};
   let totalBytes = 0;
-  for (const [key, fname] of Object.entries(ASSET_MAP)) {
+  for (const [key, fname] of Object.entries(fbxFiles)) {
     const fpath = path.join(srcDir, fname);
     if (!fs.existsSync(fpath)) {
       console.warn(`  - ${key.padEnd(14)} THIẾU: ${fname} (bỏ qua, game dùng primitive fallback)`);
@@ -86,7 +72,7 @@ function main() {
 
   const outTex = {};
   let totalTexBytes = 0;
-  for (const key of TEX_KEYS) {
+  for (const key of textureKeys) {
     let found = null, ext = null;
     for (const e of TEX_EXTS) {
       const p = path.join(srcDir, key + e);

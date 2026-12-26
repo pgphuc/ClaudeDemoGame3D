@@ -29,7 +29,7 @@ Skill KHÔNG hardcode path demo. Chạy (Git Bash, không phụ thuộc cwd)
 - `attributionLine` = lấy từ hướng dẫn attribution trong system prompt của session hiện
   tại (dòng `Co-Authored-By` + `Claude-Session`), KHÔNG hardcode trong skill.
 
-Đổi demo đang làm → **chỉ sửa `config.sh`**, KHÔNG sửa file skill này.
+Đổi demo đang làm → chọn bằng `source .../config.sh <TenDemo>`, KHÔNG sửa `config.sh` hay file skill này.
 
 ## 2. Phân vai — main think-first, subagent execute
 
@@ -66,8 +66,8 @@ delegate vì hình thức.
      tố worktree (vd `...-dev1`) tránh add/add collision cùng ngày (bẫy #3).
    - **1b. Doc-impact scan** *(delegate)* — floor grep: `git diff --name-only HEAD`
      (+ file untracked liên quan) → với mỗi path, grep basename + tên
-     symbol/biến vừa đổi (vd `ASSET_MAP`, `ROOT`) trong `docsRoot` ở mục 1 → bảng
-     `path đổi → doc:line`. Ví dụ thật của repo: đổi `scripts/embed_fbx.js` (bảng
+     symbol/biến vừa đổi (vd `asset_map.json`, `ROOT`) trong `docsRoot` ở mục 1 → bảng
+     `path đổi → doc:line`. Ví dụ thật của repo: từng đổi `scripts/embed_fbx.js` (bảng
      `ASSET_MAP`) mà `README.md` và `agents/C_build.md` vẫn ghi "5 asset FBX
      jelly/jar/lid/frame/belt" → doc đó stale.
    - **1c. Reconcile TỪNG ứng viên — KHÔNG bỏ im lặng.** Mỗi doc trong bảng, main ra

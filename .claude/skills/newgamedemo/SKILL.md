@@ -28,17 +28,16 @@ Xác định trạng thái hiện tại trước: nếu user gõ `/newgamedemo` 
 KHÔNG tự đoán đường dẫn hay bịa nội dung. Hỏi trực tiếp (hoặc dùng
 AskUserQuestion nếu lựa chọn rời rạc) cho tới khi có đủ:
 
-1. **Project root**: dùng project hiện có (đọc `ROOT` trong `config.sh`) hay tạo
-   project demo mới? Nếu mới — tên thư mục, đặt ở đâu dưới
-   `D:/Project/ClaudeDemoGame3D/`. Cấu trúc con bắt buộc: `Assets/`, `Refs/`,
+1. **Project root**: dùng project hiện có hay tạo project demo mới? Nếu mới — hỏi
+   tên thư mục, đặt ngay dưới gốc repo. Cấu trúc con bắt buộc: `Assets/`, `Refs/`,
    `Docs/`, `src/` (như mô tả ở README mục 3, Bước 0).
 2. **Video gameplay gốc** (`.mp4`) đã đặt trong `Refs/` chưa — đường dẫn cụ thể.
    Nếu có nhiều video/nhiều màn, cần rõ mỗi video ứng với gì.
 3. **Ảnh layout tham chiếu** (vd `Layout_*.jpg`) trong `Refs/`, nếu có.
-4. **Bộ asset FBX** và mapping vai trò của chúng — sửa bảng `ASSET_MAP` trong
-   `scripts/embed_fbx.js` theo project (key → tên file). File thiếu → script bỏ
-   qua, game dùng primitive fallback qua `AssetLoader`; Agent C CHỈ dùng asset
-   trong `ASSET_MAP`, không tự vẽ mesh phức tạp thay FBX.
+4. **Bộ asset FBX** và mapping vai trò của chúng — khai báo trong
+   `Assets/asset_map.json` của demo. File thiếu → script bỏ qua, game dùng primitive
+   fallback qua `AssetLoader`; Agent C CHỈ dùng asset trong map này, không tự vẽ mesh
+   phức tạp thay FBX.
 5. **Yêu cầu thay đổi mechanic** so với gameplay gốc trong video (input trực tiếp
    cho Agent B) — có thể là "không đổi gì, giữ y nguyên gameplay gốc".
 
@@ -48,10 +47,11 @@ Chỉ tiếp tục sang Bước 2 khi cả 5 mục trên đã rõ ràng.
 
 Đây là phần "không dùng LLM" theo README — bạn tự chạy trực tiếp:
 
-1. Nếu là project mới: tạo cấu trúc thư mục, copy engine template
-   `jelly3d_src/` vào `$SRC` (xem README Bước 0b), và nếu cần, sửa `ROOT` trong
-   `config.sh` (hoặc tạo bản `config.sh` riêng cho project mới — hỏi user muốn
-   cách nào nếu không hiển nhiên).
+1. Nếu là project mới: tạo cấu trúc thư mục, `source .claude/pipeline/config.sh <TenDemo>`,
+   copy `$PIPE/engine_template/.` vào `$SRC` (xem README Bước 0b), tạo
+   `$ASSETS/asset_map.json`. Project có sẵn: cũng `source` với tên demo.
+   Shell state không giữ giữa các lần gọi Bash → `source` lại (kèm `<TenDemo>`) ở
+   mỗi lệnh cần các biến này.
 2. `node "$PIPE/scripts/embed_fbx.js" "$ASSETS" "$SRC/assets_fbx.js"`
 3. `bash "$PIPE/scripts/extract_frames.sh" "<video.mp4>" "$DOCS/frames_xxx" 1`
    (lặp cho mỗi video liên quan)
@@ -65,7 +65,7 @@ Gửi **một message với hai lời gọi Agent tool cùng lúc** (không tu�
 
 - **Agent A** (`subagent_type: general-purpose`): prompt = nội dung
   `agents/A_analyze_gameplay.md` + đường dẫn tuyệt đối cụ thể tới thư mục frame,
-  ảnh layout, và nơi ghi output `MECHANIC_ORIGINAL.txt`. Nhắc rõ: chỉ agent này
+  ảnh layout, `asset_map.json`, và nơi ghi output `MECHANIC_ORIGINAL.txt`. Nhắc rõ: chỉ agent này
   được xem ảnh; phải điền hết template `templates/MECHANIC_ORIGINAL.txt`, đánh
   dấu **(suy đoán)** và liệt kê điểm cần xác nhận ở mục 7.
 - **Agent B** (`subagent_type: general-purpose`): prompt = nội dung
