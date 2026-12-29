@@ -16,11 +16,11 @@ window.__runTest = function () {
   var q = scr('X1'); r.through = { overScrew: fall(q.px, q.py - 32), freeAir: fall(q.px, q.py - 32 - 120) };
   // 3) cắt dần dây của ốc B1 (2 dây): còn 1 dây thì ở lại, hết dây thì rơi
   G.newGame(); var b = scr('B1'), m = g.screwMesh.B1; r.ropesOfB1 = b.ropes.length;
-  G.cutById(s.ropes[b.ropes[0]].id); G.anim(1.5); r.oneLeft = { visible: m.visible, y: -m.position.y, opacity: m.material.opacity };
-  G.cutById(s.ropes[b.ropes[1]].id); G.anim(0.75); r.falling = { visible: m.visible, dy: Math.round(-m.position.y - b.py), opacity: +m.material.opacity.toFixed(2), rot: +m.rotation.z.toFixed(2) };
+  s.cut(b.ropes[0], true); G.anim(1.5); r.oneLeft = { visible: m.visible, y: -m.position.y, opacity: m.material.opacity };
+  s.cut(b.ropes[1], true); G.anim(0.75); r.falling = { visible: m.visible, dy: Math.round(-m.position.y - b.py), opacity: +m.material.opacity.toFixed(2), rot: +m.rotation.z.toFixed(2) };
   G.anim(0.8); r.gone = { visible: m.visible };
   // 4) mở ngăn ngay dưới ốc: không hạt nào đọng ở chỗ ốc đã rơi
-  G.newGame(); ['O4-O5', 'O3-O4', 'N0-O4'].forEach(function (n) { G.cutById(n); }); G.settle(900);
+  G.newGame(); ['O4-O5', 'O3-O4', 'N0-O4'].forEach(function (n) { s.cut(id(n), true); }); G.settle(900);
   var o4 = scr('O4'), stay = 0; for (i = 0; i < s.n; i++) if (s.st[i] < 3 && Math.hypot(s.x[i] - o4.x, s.y[i] - o4.y) * s.S < 26) stay++;
   r.O4 = { ropesLeft: o4.left, sandLeftAtScrew: stay };
   r.pass = r.idle.moved === 0 && under > 0 && Math.abs(r.through.overScrew.dx) < 0.5 && r.through.overScrew.steps === r.through.freeAir.steps && r.oneLeft.visible && r.oneLeft.y === b.py && r.oneLeft.opacity === 1 &&

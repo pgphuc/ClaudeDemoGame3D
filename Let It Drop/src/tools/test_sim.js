@@ -16,21 +16,23 @@ window.__runTest = function () {
   G.timing.sum = G.timing.n = G.timing.max = 0;
   list.forEach(function (q) { if (G.state.phase === 'play') { G.cutById(q.id); for (k = 0; k < 45; k++) { G.step(1); inv(o); } } });
   r.play = { phase: G.state.phase, steps: G.timing.n, avgMs: +(G.timing.sum / G.timing.n).toFixed(2), worstMs: +G.timing.max.toFixed(2) };
-  // 3) rút sạch phần dưới vành mũ: phần trên không lọt qua dây/khung
+  // 3) (chỉ lv10, theo tên dây) rút sạch phần dưới vành mũ: phần trên không lọt qua dây/khung
   G.newGame(); var up = 0, leak = 0;
+  if (G.levelId === 10) {
   var keep = 'L340-B1 B1-K1 K1-K9 K9-K7 K7-B2 B2-R276'.split(' ');
   s.ropes.forEach(function (q, i) { if (keep.indexOf(q.id) < 0 && Math.max(q.a.py, q.b.py) > 320) s.cut(i, true); });
   for (k = 0; k < 1200 && s.quiet < 40; k++) { s.step(); eat(); }
   for (i = 0; i < s.n; i++) { var X = s.hx[i] * s.S, Y = 1200 - s.hy[i] * s.S; if (Y < 230) { up++; if (s.st[i] > 2 || s.y[i] * s.S < 1200 - 330) leak++; } }
   r.hold = { above: up, leaked: leak, guarded: s.guarded };
+  }
   // 4) ca nặng nhất: cắt hết dây cùng lúc, băng chỉ thoát từng đợt nên cát dồn lại
   G.newGame(); var tm = [];
-  s.ropes.forEach(function (q, i) { s.cut(i); });
+  s.ropes.forEach(function (q, i) { s.cut(i, true); });
   for (k = 0; k < 1500 && s.quiet < 40; k++) { var t = performance.now(); s.step(); tm.push([performance.now() - t, s.nAct]); if (s.beltN > 300) eat(); }
   var sum = 0, w = [0, 0]; tm.forEach(function (t) { sum += t[0]; if (t[0] > w[0]) w = t; });
   var busy = tm.filter(function (t) { return t[1] > 1500; }), bs = 0; busy.forEach(function (t) { bs += t[0]; });
   r.heavy = { steps: tm.length, avgMs: +(sum / tm.length).toFixed(2), avgMsOver1500: +(bs / Math.max(1, busy.length)).toFixed(2), worstMs: +w[0].toFixed(2), worstAtActive: w[1], maxActive: s.maxAct };
   r.conserve = o; r.total = s.n;
-  r.pass = mv === 0 && r.idle.active === 0 && o.lost === 0 && o.outside === 0 && o.over === 0 && leak === 0 && up > 0;
+  r.pass = mv === 0 && r.idle.active === 0 && o.lost === 0 && o.outside === 0 && o.over === 0 && leak === 0 && (G.levelId !== 10 || up > 0);
   return r;
 };

@@ -25,7 +25,8 @@ window.__runTest = function () {
   jam(); put(function (t) { return t !== b.type; }, s.beltCap - s.beltN); G.step(200); drop(b.lock); G.step(60); r.rescue = { phase: G.state.phase, got: b.got, jam: s.jam };
   // 5) băng đầy màu KHÔNG hộp nào cần, kể cả hộp khóa: vẫn thua sau 2 giây như cũ
   G.newGame(); s.cols.forEach(function (c) { if (c !== col) c.head = c.boxes.length; }); col.head = b.row; put(function (t) { return t !== b.type; }, s.beltCap); for (i = 0; i < 400 && G.state.phase === 'play'; i++) G.step(1); r.plainJam = { phase: G.state.phase, steps: s.jam };
-  r.pass = K.length === 2 && r.hiddenAndLocked === 0 && r.shut.got === 0 && r.shut.stillOnBelt === room && r.shut.lockShown && r.shut.count === b.lock && near.locked && near.dropped < b.lock && s.boxes.length === 16 && r.opened.dropped >= b.lock && !r.opened.locked && r.opened.got > 50 && !r.opened.lockShown && r.relocked && r.inQueue.head < r.inQueue.row && !r.inQueue.locked &&
+  var B = [].concat.apply([], G.CFG.LEVEL.boxes), nLock = B.filter(function (x) { return x.indexOf('!') >= 0; }).length;
+  r.pass = nLock >= 1 && K.length === nLock && r.hiddenAndLocked === 0 && r.shut.got === 0 && r.shut.stillOnBelt === room && r.shut.lockShown && r.shut.count === b.lock && near.locked && near.dropped < b.lock && s.boxes.length === B.length && r.opened.dropped >= b.lock && !r.opened.locked && r.opened.got > 50 && !r.opened.lockShown && r.relocked && r.inQueue.head < r.inQueue.row && !r.inQueue.locked &&
     r.jam.after3s === 'play' && /mở khóa/.test(r.jam.tip) && r.jam.lostAtStep === G.CFG.JAM_LOCK_STEPS && r.rescue.phase === 'play' && r.rescue.got > 50 && r.plainJam.phase === 'lost' && r.plainJam.steps === G.CFG.JAM_STEPS;
   return r;
 };

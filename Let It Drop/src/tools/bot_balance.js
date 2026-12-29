@@ -1,17 +1,22 @@
 /* bot_balance.js — đo độ khó bằng người chơi giả lập trên sim thật (cát, băng, hộp y hệt game). Chạy bằng Node:
  *   node tools/bot_balance.js [số ván mỗi nhóm = 24] [seed đầu = 1]
  *   node tools/bot_balance.js search [số vòng lọc nhanh = 6] [số vòng sim thật = 5]   tìm thứ tự hộp (LEVEL.boxes) tốt hơn rồi in ra
- * Dùng 14 worker (nửa số nhân máy dev). Người chơi:
+ * Env: LV=level (mặc định 10) | NW=số worker (mặc định 14) | TARGET=0..1 (search: nhắm tỉ lệ thắng 'look' này) | GAMES=số ván look mỗi ứng viên khi search (16).
+ * Người chơi:
  *   look   = nhìn màu 4 hộp đang mở + chỗ trống trên băng, chọn dây thả ra cát đúng màu nhất; 15% nét phí (cắt bừa 1 dây).
  *            Chỉ dùng thứ người chơi thấy: không biết màu hộp '?', biết số trên dây đếm ngược và số ốc còn thiếu của hộp khóa.
  *   random = mỗi nét cắt bừa 1 dây
  *   bottom = cắt từ dưới lên, không nhìn màu
  * Mỗi nét xong thì chờ cát lắng và băng hết hạt khớp hộp (tối đa WAIT step), rồi mới cắt tiếp. Băng đầy mà còn hộp khóa thì
- * cả 3 kiểu đều cắt tiếp sau REACT step thay vì ngồi chờ thua. */
+ * cả 3 kiểu đều cắt tiếp sau REACT step thay vì ngồi chờ thua.
+ * Cả 3 chỉ chọn trong dây Sim.canCut (dây thường đã lộ). playQuick (rút gọn, không vật lý) KHÔNG xét lộ: mọi dây thường còn sống đều chọn được. */
 'use strict';
 const { Worker, isMainThread, parentPort } = require('worker_threads');
 const { CFG, Sim, GRID } = require('../game_core.js');
-const WASTE = 0.15, WAIT = 300, REACT = 40, NW = 14;
+const WASTE = 0.15, WAIT = 300, REACT = 40, NW = +process.env.NW || 14;
+/* TARGET (env, 0..1): search tìm thứ tự hộp có tỉ lệ thắng 'look' gần TARGET (thay vì cao nhất), random/bottom thấp hơn look */
+const TARGET = process.env.TARGET ? +process.env.TARGET : null;
+const fit = (look, random, bottom) => -2 * Math.abs(look - TARGET) - 0.5 * random - 0.5 * bottom - Math.max(0, random - look) - Math.max(0, bottom - look);
 const rnd = seed => { let a = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) >>> 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };   // mulberry32: seed kề nhau vẫn cho ván độc lập
 
 /* "Cắt dây này thì cát nào chảy ra?": lưới ô 6,25 px, 1 ô thoát được nếu ô dưới / chéo dưới (sườn cát đứng được tới khoảng 63 độ) thoát được.
@@ -50,7 +55,7 @@ function pickLook(S, options, flow, beltType, room, R) {
   cols.forEach(c => { const h = c.head + (c.close ? 1 : 0), a = c.boxes[h], b = c.boxes[h + 1];
     if (a) { if (S.locked(a)) { soon[a.type] += a.cap; wantScrew = Math.max(wantScrew, beltType[a.type] > 100 ? 90 : 40); } else if (h === c.head || !a.hidden) need[a.type] += a.cap - a.got; }
     if (b && !b.hidden) soon[b.type] += b.cap; });
-  const avail = need.map((v, c) => v - beltType[c] - flow[c]), free = room - flow.reduce((a, v, c) => a + Math.max(0, v - Math.max(0, need[c] - beltType[c])), 0);
+  const avail = need.map((v, c) => v - (beltType[c] || 0) - flow[c]), free = room - flow.reduce((a, v, c) => a + Math.max(0, v - Math.max(0, need[c] - (beltType[c] || 0))), 0);
   let best = -1e9, t = options[0].i;
   options.forEach(o => {
     let good = 0, junk = 0; o.rel.forEach((n, c) => { const g = Math.min(n, Math.max(0, avail[c])); good += g; junk += (n - g) * (soon[c] > 0 ? 0.7 : 1); });
@@ -78,8 +83,10 @@ function play(kind, seed, boxes) {
   for (;;) {
     for (let k = 0; k < WAIT && order.length; k++) { s.step(); if (s.cols.some(c => { const b = c.boxes[c.head]; return b && !c.close && s.locked(b); })) lockWait++; if (s.beltN > maxBelt) maxBelt = s.beltN; if (over() || s.isSettled() || (s.grace && s.jam > REACT)) break; }
     if (over()) break;
-    const live = []; for (let i = 0; i < NR; i++) if (s.live[i]) live.push(i);
-    if (!live.length) { for (let k = 0; k < 4000 && !over(); k++) s.step(); break; }
+    const cuttable = () => { const o = []; for (let i = 0; i < NR; i++) if (s.canCut(i)) o.push(i); return o; };
+    let live = cuttable();
+    for (let k = 0; !live.length && s.liveRopes && k < 4000 && !over(); k++) { s.step(); live = cuttable(); if (s.isSettled()) break; }   // chờ cát rơi cho dây lộ ra
+    if (!live.length) { for (let k = 0; k < 4000 && !over(); k++) s.step(); break; }   // hết dây, hoặc đã lắng mà không dây nào cắt được (stuck)
     const t = choose(kind, live, s, R, () => {
       map.sand.fill(0); for (let i = 0; i < s.n; i++) if (s.st[i] < 3) map.sand[map.cellOf(s.x[i], s.y[i]) * 5 + s.type[i]]++;
       map.setLive(s.live); const f = map.now();
@@ -99,10 +106,11 @@ function playQuick(kind, seed, boxes) {
   s.liveRopes = NR; const L = s.live, cols = s.cols, belt = [0, 0, 0, 0, 0], pour = [0, 0, 0, 0, 0], tot = a => a[0] + a[1] + a[2] + a[3] + a[4]; let done = 0, boxed = 0, cuts = 0;
   let late = 0;
   for (;;) {
-    const live = []; for (let i = 0; i < NR; i++) if (L[i]) live.push(i); if (!live.length) break;
+    const live = []; for (let i = 0; i < NR; i++) if (L[i] && !s.ropes[i].fuse) live.push(i); if (!live.length) break;
     map.setLive(L);
     const t = choose(kind, live, s, R, () => pickLook(s, live.map(i => { const m = map.removed(s, i); return { i, drops: m.drops, rel: map.after(m) }; }), pour, belt, cap - tot(belt), R));
-    s.cut(t); cuts++;
+    s.cut(t, true); s.cuts++; cuts++;           // không vật lý nên bỏ qua luật lộ; tự đếm và tự đứt dây đếm ngược như Sim.cut
+    s.ropes.forEach(r => { if (r.fuse && r.fuse <= s.cuts) s.cut(r.idx, true); });
     map.setLive(L); map.now().forEach((v, c) => { pour[c] += v; }); for (let i = 0; i < map.N; i++) if (map.E0[i]) for (let c = 0; c < 5; c++) map.sand[i * 5 + c] = 0;
     for (;;) {
       let moved = 0; const n = tot(pour), q = Math.min(40, n, cap - tot(belt));
@@ -115,7 +123,7 @@ function playQuick(kind, seed, boxes) {
 }
 
 if (!isMainThread) parentPort.on('message', j => { let v;
-  if (j.quick) { v = { boxes: j.boxes }; for (const k of ['look', 'random', 'bottom']) { let w = 0, d = 0; const n = k === 'look' ? j.quick : j.quick * 3; for (let i = 0; i < n; i++) { const r = playQuick(k, j.seed + i, j.boxes); w += r.win; d += r.done; } v[k] = w / n; v[k + 'D'] = d / n; } v.v = v.look + v.lookD / 60 + Math.min(5, v.randomD) / 12 + Math.min(4, v.bottomD) / 24 - Math.max(0, v.random - .1) * .7 - Math.max(0, v.bottom - .1) * .7; }
+  if (j.quick) { v = { boxes: j.boxes }; for (const k of ['look', 'random', 'bottom']) { let w = 0, d = 0; const n = k === 'look' ? j.quick : j.quick * 3; for (let i = 0; i < n; i++) { const r = playQuick(k, j.seed + i, j.boxes); w += r.win; d += r.done; } v[k] = w / n; v[k + 'D'] = d / n; } v.v = TARGET !== null ? fit(v.look, v.random, v.bottom) + v.lookD / 200 : v.look + v.lookD / 60 + Math.min(5, v.randomD) / 12 + Math.min(4, v.bottomD) / 24 - Math.max(0, v.random - .1) * .7 - Math.max(0, v.bottom - .1) * .7; }
   else v = play(j.kind, j.seed, j.boxes);
   parentPort.postMessage({ id: j.id, v }); });
 else {
@@ -129,9 +137,17 @@ else {
     const t0 = Date.now(), el = () => ((Date.now() - t0) / 1000 | 0) + 's';
     if (process.argv[2] === 'search') {
       const R = rnd(Date.now() % 1e6), shuf = a => { for (let i = a.length - 1; i > 0; i--) { const j = R() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-      const pack = f => [0, 1, 2, 3].map(j => f.slice(j * 4, j * 4 + 4)), bare = f => f.map(c => c.replace(/[?!].*/, '')), flat = CFG.LEVEL.boxes.flat(),
-        swap = (f, n) => { for (; n > 0; n--) { const a = R() * 16 | 0, b = R() * 16 | 0; [f[a], f[b]] = [f[b], f[a]]; } return f; },
-        deco = f => { f = bare(f); const p = shuf([...Array(16).keys()].filter(i => i % 4)); p.slice(0, 3).forEach(i => f[i] += '?'); p.slice(3).filter(i => i % 4 < 3).slice(0, 2).forEach(i => f[i] += '!' + ([0, 5, 12][i % 4] + (R() * 7 | 0))); return f; },   // 3 hộp ẩn, 2 hộp khóa ở hàng 2-3
+      // số hộp mỗi cột, số hộp '?' và '!' giữ đúng như level (0 thì vẫn 0)
+      const sizes = CFG.LEVEL.boxes.map(c => c.length), flat = CFG.LEVEL.boxes.flat(), count = flat.length, rowOf = [].concat(...sizes.map(n => [...Array(n).keys()])),
+        hiddenCount = flat.filter(c => c.includes('?')).length, lockCount = flat.filter(c => c.includes('!')).length, screwCount = Object.keys(CFG.LEVEL.screws).length,
+        pack = f => { let at = 0; return sizes.map(n => f.slice(at, at += n)); }, bare = f => f.map(c => c.replace(/[?!].*/, '')),
+        swap = (f, n) => { for (; n > 0; n--) { const a = R() * count | 0, b = R() * count | 0; [f[a], f[b]] = [f[b], f[a]]; } return f; },
+        deco = f => {                 // hộp ẩn/khóa ưu tiên từ hàng 2 (khóa: hàng 2-3), số ốc khóa tăng theo hàng
+          f = bare(f); const all = shuf([...Array(count).keys()]), p = all.filter(i => rowOf[i] > 0).concat(all.filter(i => !rowOf[i]));
+          p.slice(0, hiddenCount).forEach(i => f[i] += '?');
+          const rest = p.slice(hiddenCount), low = i => rowOf[i] > 0 && rowOf[i] < 3;
+          rest.filter(low).concat(rest.filter(i => !low(i))).slice(0, lockCount).forEach(i => f[i] += '!' + Math.max(1, Math.min(screwCount, [0, 5, 12][Math.min(rowOf[i], 2)] + (R() * 7 | 0))));
+          return f; },
         mutate = f => { const m = [...f]; if (R() < .45) { const b = swap(bare(f), 1 + R() * 2 | 0); return b.map((c, i) => c + f[i].replace(/^\w+/, '')); } return deco(m); }, say = (h, p) => console.log(h, 'look', p.look.toFixed(2), '(' + p.lookD.toFixed(1) + ' hộp) random', p.random.toFixed(2), 'bottom', p.bottom.toFixed(2));
       let pool = [await job({ quick: 12, seed: 1, boxes: CFG.LEVEL.boxes })]; say('hiện tại (rút gọn)', pool[0]);
       for (let round = 0; round < (+process.argv[3] || 6); round++) {
@@ -141,18 +157,21 @@ else {
         say('vòng ' + (round + 1) + ' ' + el(), pool[0]);
       }
       // lọc lại và leo đồi trên sim thật
-      const key = b => b.map(String).sort().join('|'), seen = {}, N = 16;
+      const key = b => b.map(String).sort().join('|'), seen = {}, N = +process.env.GAMES || 16;
       const real = async boxes => { const k = key(boxes); if (seen[k]) return seen[k]; const [l, r, b] = await Promise.all([group('look', N, 1, boxes), group('random', N >> 1, 1, boxes), group('bottom', N >> 1, 1, boxes)]); const av = g => g.g.reduce((q, x) => q + x.done, 0) / g.n, ad = av(l);   // thưởng khi người chơi kém vẫn xếp được vài hộp trước lúc thua
-        return seen[k] = { boxes, look: l.win / l.n, lookD: ad, random: r.win / r.n, bottom: b.win / b.n, v: l.win / l.n + ad / 40 + Math.min(5, av(r)) / 12 + Math.min(4, av(b)) / 24 - Math.max(0, r.win / r.n - .1) * .7 - Math.max(0, b.win / b.n - .1) * .7 }; };
+        return seen[k] = { boxes, look: l.win / l.n, lookD: ad, random: r.win / r.n, bottom: b.win / b.n, v: TARGET !== null ? fit(l.win / l.n, r.win / r.n, b.win / b.n) + ad / 200 : l.win / l.n + ad / 40 + Math.min(5, av(r)) / 12 + Math.min(4, av(b)) / 24 - Math.max(0, r.win / r.n - .1) * .7 - Math.max(0, b.win / b.n - .1) * .7 }; };
       let best = await Promise.all([CFG.LEVEL.boxes, ...pool.map(p => p.boxes)].map(real));
       for (let round = 0; round < (+process.argv[4] || 5); round++) {
         best = [...new Set(best)].sort((p, q) => q.v - p.v).slice(0, 6); say('sim thật ' + round + ' ' + el(), best[0]); console.log('  ' + JSON.stringify(best[0].boxes));
-        if (best.length > 3 && round > 2 && best[3].look > .93 && best[3].random <= .1 && best[3].bottom <= .1) break;     // đủ 4 thứ tự đạt rồi
+        const good = p => TARGET !== null ? Math.abs(p.look - TARGET) <= .07 && p.random <= p.look && p.bottom <= p.look : p.look > .93 && p.random <= .1 && p.bottom <= .1;
+        if (best.length > 3 && round > 2 && good(best[3])) break;     // đủ 4 thứ tự đạt rồi
         const c = []; for (let i = 0; i < 16; i++) { c.push(pack(mutate(best[i % best.length].boxes.flat()))); }
         best.push(...await Promise.all(c.map(real)));
       }
       best = [...new Set(best)].sort((p, q) => q.v - p.v).slice(0, 4);
-      for (const p of best) { const g = await Promise.all(KINDS.map(k => group(k, k === 'look' ? 42 : 21, 5001, p.boxes))); console.log('kiểm lại seed khác: ' + g.map((g, i) => KINDS[i] + ' ' + g.win + '/' + g.n + ' (hộp ' + g.done + ', khóa chặn ' + g.lockG + ')').join(', '), JSON.stringify(p.boxes)); }
+      for (const p of best) { const g = await Promise.all(KINDS.map(k => group(k, k === 'look' ? 42 : 21, 5001, p.boxes))); console.log('kiểm lại seed khác: ' + g.map((g, i) => KINDS[i] + ' ' + g.win + '/' + g.n + ' (hộp ' + g.done + ', khóa chặn ' + g.lockG + ')').join(', '), JSON.stringify(p.boxes));
+        const w = g[0].g.filter(x => x.win).sort((a, b) => a.maxBelt - b.maxBelt)[0];     // thứ tự cắt thắng -> chép vào sol của level
+        if (w) { const s = new Sim(CFG); console.log('  sol:', w.order.map(i => s.ropes[i].id).join(' ')); } }
     } else {
       const n = +process.argv[2] || 24, s0 = +process.argv[3] || 1, s = new Sim(CFG);
       console.log('hạt', s.n, '| băng', s.beltCap, '| hộp', s.boxes.length, '| màu (hạt=sức chứa)', GRID.colors.map((c, i) => c.id + ' ' + s.colorTotal[i] + '=' + s.colorCap[i]).join(', '));

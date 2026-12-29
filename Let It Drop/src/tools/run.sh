@@ -2,7 +2,9 @@
 # =============================================================================
 # run.sh — chạy game.html bằng Chrome headless: chụp screenshot + chạy test JS.
 #
-#   bash tools/run.sh <html> <out.png> <waitMs> [test.js] [extra chrome args...]
+#   [LV=N] bash tools/run.sh <html> <out.png> <waitMs> [test.js] [extra chrome args...]
+#   LV = level cần chạy (window.__LV); bỏ trống: có test.js thì 10, chỉ chụp ảnh thì game tự chọn (level đầu).
+#   Test tự được bỏ qua bảng hướng dẫn, trừ khi file test đặt window.__KEEP_TUT=true.
 #
 # In ra:
 #   ready=true|false
@@ -38,7 +40,7 @@ if [ ! -f "$CHROME" ]; then echo "Không thấy Chrome: $CHROME" >&2; exit 1; fi
 
 DIR=$(dirname "$HTML")
 BASE=$(basename "$HTML" .html)
-STAMP=$$
+STAMP=$$_$RANDOM   # duy nhất để chạy song song không đè file tạm
 
 PROBE_HTML="$DIR/__${BASE}_probe_${STAMP}.html"
 DOMTXT="$DIR/__${BASE}_dom_${STAMP}.txt"
@@ -62,6 +64,8 @@ CHROME_ARGS="--headless=new --disable-gpu --enable-unsafe-swiftshader \
 --disable-extensions --disable-background-networking --mute-audio"
 
 NOSHADOW_TAG='<script>window.__NOSHADOW=true;</script>'
+if [ -n "$TESTJS" ]; then LV="${LV:-10}"; fi
+if [ -n "${LV:-}" ]; then NOSHADOW_TAG="<script>window.__NOSHADOW=true;window.__LV=$((10#$LV));</script>"; fi
 
 # ---------------------------------------------------------------------------
 # 1) File HTML tạm duy nhất: __NOSHADOW + test.js + harness (trước </body>).
@@ -80,7 +84,7 @@ cat > "$HARNESS" <<'HEOF'
   function run(){
     var ready = !!(window.__game && window.__game.state);
     var res = null;
-    try { if (typeof window.__runTest === 'function') res = window.__runTest(); }
+    try { if (typeof window.__runTest === 'function') { if (ready && !window.__KEEP_TUT) window.__game.skipTut(); res = window.__runTest(); } }
     catch (e) { res = { error: String((e && e.stack) || e) }; }
     // test xong: vẽ 1 frame, đóng băng thành ảnh tĩnh rồi thôi vẽ, nếu không GL phần mềm ngốn vài phút cho các frame thừa
     if (typeof window.__runTest === 'function' && ready) { var g = window.__game.game, cv = document.getElementById('cv'), done = false, im = null;

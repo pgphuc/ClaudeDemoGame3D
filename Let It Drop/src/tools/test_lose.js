@@ -1,4 +1,4 @@
-/* test_lose.js — cắt bừa từ dưới lên bằng pointer event: băng đầy, không hộp nào nhận được -> THUA, cát dồn lại trong phễu chứ không mất. */
+/* test_lose.js — cắt bừa từ dưới lên bằng pointer event: băng đầy, không hộp nào nhận được -> THUA (luật kẹt hoặc luật nghẽn, cái nào đến trước tùy level), cát dồn lại trong phễu chứ không mất. */
 window.__runTest = function () {
   var G = window.__game, s = G.sim, n = 0; G.pause();
   var list = s.ropes.map(function (_, i) { return i; }).sort(function (a, b) { return Math.max(s.ropes[b].a.py, s.ropes[b].b.py) - Math.max(s.ropes[a].a.py, s.ropes[a].b.py); });
@@ -6,6 +6,6 @@ window.__runTest = function () {
   for (var w = 0; w < 1500 && G.state.phase === 'play'; w++) G.step(1);
   var match = s.beltMatch(), extra = G.swipe([[425, 250], [425, 240]]).cuts, jam = s.jam;
   G.step(60); var c = G.counts(); G.anim(0.5); G.showEnd(); G.anim(0.2);
-  return { pass: G.state.lost && !G.state.won && c.belt === s.beltCap && match === 0 && jam >= G.CFG.JAM_STEPS && extra === 0 && c.pic + c.active + c.rest + c.belt + c.box === c.total && c.active + c.rest > 0,
-    lost: G.state.lost, strokes: n, belt: c.belt + '/' + s.beltCap, matchOnBelt: match, jamSteps: jam, waitingAbove: c.active + c.rest, boxes: G.state.boxes, counts: c };
+  return { pass: G.state.lost && !G.state.won && c.belt === s.beltCap && match === 0 && (jam >= G.CFG.JAM_STEPS || s.stall >= s.stallMax) && extra === 0 && c.pic + c.active + c.rest + c.belt + c.box === c.total && c.active + c.rest > 0,
+    lost: G.state.lost, strokes: n, belt: c.belt + '/' + s.beltCap, matchOnBelt: match, jamSteps: jam, stallSteps: s.stall, waitingAbove: c.active + c.rest, boxes: G.state.boxes, counts: c };
 };

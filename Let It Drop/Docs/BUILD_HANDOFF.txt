@@ -1,12 +1,12 @@
 ================================================================================
  BUILD_HANDOFF — TÀI LIỆU BÀN GIAO SAU BUILD (Agent C)
- Tên game: Let It Drop (bản cát, vòng 3)   Ngày: 2026-12-28
+ Tên game: Let It Drop (bản cát, vòng 4)   Ngày: 2026-12-29
 ================================================================================
 MỤC LỤC
   0. Game là gì
   1. File quan trọng
   2. CFG / thông số
-  3. Mechanic đã chốt trong demo
+  3. Mechanic đã chốt trong demo, 10 level
   4. Phần nào lấy từ repo, phần nào tự viết
   5. Cách build & test
   6. API debug
@@ -16,103 +16,146 @@ MỤC LỤC
 --------------------------------------------------------------------------------
 0. GAME LÀ GÌ
 --------------------------------------------------------------------------------
-Tranh LV_224 làm bằng cát phủ kín khung. Dây thừng nối các ốc vít bám theo nét
-tranh, chia tranh thành 32 ngăn. Vuốt ngang 1 dây để cắt; cát mất điểm tựa thì đổ
-qua phễu xuống băng chuyền chạy vòng, rồi vào 4 cột hộp theo màu. Đầy đủ 16 hộp
-(không sót hạt nào) là thắng. Băng đầy mà không hộp nào nhận được là thua. Không
-giới hạn số nét vuốt. Ba cơ chế thêm: dây đếm ngược, hộp ẩn màu "?", hộp khóa.
+Game có 10 level, mỗi level là 1 tranh khác nhau của sand_scratch làm bằng cát phủ kín
+khung, xếp 4 mức độ khó (Easy, Hard, Super Hard, Nightmare) hiện cạnh chữ "Level N".
+Dây thừng nối các ốc vít bám theo nét tranh, chia tranh thành nhiều ngăn. Vuốt ngang 1
+dây đang lộ (có viền sáng) để cắt, dây còn bị cát bao kín thì không cắt được; cát mất
+điểm tựa thì đổ qua phễu xuống băng chuyền chạy vòng, rồi vào 4 cột hộp theo màu. Đầy đủ
+mọi hộp (không sót hạt nào) là thắng. Băng kẹt hoặc nghẽn là thua.
+Không giới hạn số nét vuốt. Bốn cơ chế thêm: dây đếm ngược, khung ghim, hộp ẩn màu "?",
+hộp khóa.
 
 --------------------------------------------------------------------------------
 1. FILE QUAN TRỌNG   (ROOT = C:/JoyCraft_Projects/ClaudeDemoGame3D/Let It Drop)
 --------------------------------------------------------------------------------
-- Sản phẩm cuối:  ROOT/LetItDrop.html (~1,1 MB, mở bằng double-click)
-- ROOT/src/game_core.js     CFG, level, mất điểm tựa, băng, hộp, luật chơi, render
-- ROOT/src/level_grid.js    màu từng ô cát, SINH TỰ ĐỘNG từ Assets/LV_224.png
+- Sản phẩm cuối:  ROOT/LetItDrop.html (~1,7 MB, mở bằng double-click)
+- ROOT/src/game_core.js     CFG, chọn level, mất điểm tựa, băng, hộp, luật chơi,
+                            hướng dẫn, render
+- ROOT/src/levels/lvNN.js   dữ liệu từng level, VIẾT TAY: diff, picture, tut, hintRope,
+                            palette, screws, ropes, fuses, frames, boxes, sol
+- ROOT/src/levels/gridNN.js màu từng ô cát, SINH bằng bake_level.js NN (nhúng luôn ảnh PNG
+                            trong trường tex). level_grid.js cũ đã bỏ.
+- ROOT/src/assets_fbx.js    còn file nhưng game không dùng
 - ROOT/src/sand_solver.js   solver cát của repo, SINH TỰ ĐỘNG, không sửa tay
 - ROOT/src/solver_src/      bản .ts của repo (chỗ sửa có comment "LETITDROP")
-- ROOT/src/game.html        khung trang + HUD + overlay
-- ROOT/src/tools/           bake_level.js, build_solver.js, build_single.js,
-                            bot_balance.js (cân độ khó), run.sh, test_*.js (11 bài)
-- Spec đã dùng: MECHANIC_CHANGES.txt (mục H thắng, rồi tới G), SAND_SIM_SPEC.txt
+- ROOT/src/game.html        khung trang + HUD + bảng hướng dẫn + overlay
+- ROOT/src/tools/           bake_level.js, level_check.js, build_solver.js, build_single.js,
+                            bot_balance.js (cân độ khó), test_*.js (17 bài), run.sh (runner
+                            cũ, không dùng để chạy; level_check.js vẫn đọc đường dẫn Chrome
+                            trong đó)
+- Spec đã dùng cho bản cát: MECHANIC_CHANGES.txt (mục H thắng, rồi tới G),
+  SAND_SIM_SPEC.txt
 
 --------------------------------------------------------------------------------
 2. CFG / THÔNG SỐ (đầu game_core.js; tọa độ = px ảnh 800x1200, y hướng xuống)
 --------------------------------------------------------------------------------
-- GRID_W/H 64 x 96       lưới cát; 4.551 hạt sau khi trừ chỗ dây/khung chiếm. Ốc không
-                         chiếm chỗ. Mỗi hạt có 1 trong 5 màu, cố định từ lúc bake.
+- Chọn level             ?lv=N > localStorage 'letitdrop.lv' > level đầu. Đổi level = tải
+                         lại trang. Trong Node dùng env LV (mặc định 10).
+- GRID_W/H 64 x 96       lưới cát; số hạt = số ô trừ chỗ dây/khung chiếm. Ốc không chiếm
+                         chỗ. Mỗi hạt 1 màu theo palette của level (tối đa 5), cố định từ
+                         lúc bake.
 - LEVEL.screws / ropes   dây viết thành chuỗi 'A-B-C', mỗi đoạn là 1 dây. 'Lyyy' /
                          'Ryyy' / 'Txxx' = neo trên thành trái / phải / mép trên.
 - LEVEL.frames           đa giác kín + pins (>= 3 ốc, phải trùng đỉnh đa giác).
                          Dây nối 2 ốc ghim, hoặc khuất sau / chạy sát viền khung, thì
                          báo lỗi ngay khi mở (checkRopes).
-- LEVEL.fuses            dây đếm ngược { id: x }.
+- LEVEL.fuses            dây đếm ngược { id: x }: không cắt tay được, chỉ tự đứt khi người
+                         chơi đã cắt x dây thường.
 - LEVEL.boxes            4 cột màu, đầu mảng ra trước. 'tim?' = ẩn màu, 'than!14' = khóa
-                         tới khi 14 ốc đã rơi. KHÔNG khai sức chứa: game tự
-                         chia đều số hạt thật của mỗi màu cho các hộp màu đó, nên tổng
-                         sức chứa luôn bằng số hạt; lệch (vd thiếu hộp 1 màu) thì báo
-                         lỗi ngay khi mở.
-- TRẦN SEGMENT           dây + cạnh khung + 5 <= 128 (đã nới từ 64), hiện dùng 96.
+                         tới khi 14 ốc đã rơi. KHÔNG khai sức chứa: game tự chia đều số
+                         hạt thật của mỗi màu cho các hộp màu đó, nên tổng sức chứa luôn
+                         bằng số hạt; lệch (vd thiếu hộp 1 màu) thì báo lỗi ngay khi mở.
+- LEVEL.diff / tut       diff 1..4 = Easy / Hard / Super Hard / Nightmare; tut = null,
+                         'fuse', 'frame', 'hidden' hoặc 'lock'.
+- LEVEL.hintRope / sol   dây bàn tay gợi ý vuốt lúc mở màn (chỉ Lv 1; không gợi ý khi
+                         dây đó không cắt được) / thứ tự cắt thắng.
+- TRẦN SEGMENT           dây + cạnh khung + 5 <= 128 (đã nới từ 64); Lv 10 dùng 96.
                          Vượt thì báo lỗi ngay khi mở.
 - FUNNEL, BELT, BOX      hình học và tốc độ. Sức chứa băng = số cột x LANES = 484.
 - JAM_STEPS 60           băng kẹt 2 giây liên tục thì thua.
-- JAM_LOCK_STEPS 360     băng kẹt nhưng đầu cột còn hộp khóa đúng màu cát trên băng, và
-                         còn dây để cắt: chờ 12 giây (đếm lùi trên màn hình) rồi mới thua.
-- HINT_ROPE              dây mà bàn tay gợi ý vuốt lúc mở màn.
+- STALL_FULL 0.95,       luật nghẽn: băng >= 95% và còn cát dồn chờ, mà 10 giây hộp nhận
+  STALL_STEPS 300,       dưới 15 hạt thì thua.
+  STALL_GAIN 15
+- JAM_LOCK_STEPS 360     băng kẹt hoặc nghẽn nhưng còn mở được hộp khóa: chờ 12 giây (đếm
+                         lùi trên màn hình) rồi mới thua.
 - CONTACT_ITERS 5, CONTACT_PUSH 0.12   repo dùng 3 và 0.06.
 - CROWD, SLEEP_*, PIN_*, WAKE_CHANCE, KICK   đánh thức / đóng băng hạt.
 - Hằng vật lý khác nằm ở solver_src/game/SandTuning.ts; sửa xong chạy build_solver.js.
 
 --------------------------------------------------------------------------------
-3. MECHANIC ĐÃ CHỐT TRONG DEMO
+3. MECHANIC ĐÃ CHỐT TRONG DEMO, 10 LEVEL
 --------------------------------------------------------------------------------
-1. 1 nét vuốt cắt đúng 1 dây: dây đầu tiên trên đường vuốt. Không giới hạn số nét.
+1. 1 nét vuốt cắt đúng 1 dây: dây CẮT ĐƯỢC đầu tiên trên đường vuốt. Không giới hạn số
+   nét.
+   - Cắt được = dây thường đã "lộ": có ít nhất 1 ô kề dây không có cát. Dây còn bị cát
+     bao kín thì không cắt được. Cát đã rơi chất đống đè lên cũng tính là cát. Tính lại
+     theo trạng thái sim, nên cát rơi dần làm dây lộ ra.
+   - Khi xét lộ: bỏ đoạn đầu dây nằm dưới ốc (trong SCREW_R); ô của dây/khung đã đứt
+     không tính là hở mà nhìn xuyên qua (tối đa 4 ô); ngoài thành trái/phải/trần không
+     tính hở, dưới đáy tranh tính hở. Ký tự '0' trong grid là màu số 0 chứ không phải ô
+     trống, nên đầu ván mọi ô đều có cát, chỉ dây sát đáy tranh lộ sẵn.
+   - Vuốt qua dây không cắt được: dây rung + tóe tia lửa, dao không cùn, đi tiếp và cắt
+     dây cắt được đầu tiên.
+   - Dây cắt được có viền sáng cyan xung quanh (strip riêng glowStrip, rộng 2,3 lần thân
+     dây, hiện/tắt trong 0,2 s). Dây không cắt được và dây đếm ngược vẽ như bình thường.
+   - Trong code: Sim.canCut / exposed. Sim.cut(i, auto): cắt tay (!auto) bị từ chối nếu
+     !canCut(i); auto=true dùng cho dây tự đứt và cho test/bot gỡ dây bỏ qua luật.
+     sim.cuts chỉ đếm dây thường.
 2. Ốc KHÔNG va chạm với cát, chỉ là hình. Ốc hết dây thì rung, rơi xoay, mờ dần.
-3. Khung (kính: 3 ốc, khuôn mặt: 3 ốc): viền kín, vuốt qua chỉ rung và lóe. Còn 1 ốc
-   ghim thì đứng yên và giữ trọn cát. Mất ốc ghim cuối thì rơi, thôi va chạm ngay.
+3. Khung ghim (3 ốc trở lên): viền kín, vuốt qua chỉ rung và lóe. Còn 1 ốc ghim thì đứng
+   yên và giữ trọn cát. Mất ốc ghim cuối thì rơi, thôi va chạm ngay.
 4. Băng chuyền là đường ray kín có 484 chỗ. Hạt trong 2 lớp sát sàn phễu rơi vào chỗ
    trống ngay dưới nó. Hết chỗ thì sàn phễu giữ lại, cát dồn ngược lên trên.
 5. Hộp: chỉ hộp đầu cột nhận, chỉ đúng màu, chỉ hạt chạy qua trước miệng hộp. Đầy thì
-   đậy nắp, bay lên ô tiến độ, hộp sau dồn lên.
-6. THUA: băng đầy 484/484, không hạt nào trên băng khớp hộp đang mở, không hộp nào
-   đang đóng/dồn, kéo dài 2 giây (12 giây nếu còn cứu được bằng cách mở hộp khóa).
-   Đây là kiểu thua duy nhất. Hộp còn khóa coi như không nhận cát.
+   đậy nắp, bay lên ô tiến độ, hộp sau dồn lên. Hộp còn khóa coi như không nhận cát.
+6. THUA theo 1 trong 2 cách:
+   a) Kẹt: băng đầy 484/484, không hạt nào trên băng khớp hộp đang mở, không hộp nào đang
+      đóng/dồn, kéo dài 2 giây.
+   b) Nghẽn: băng >= 95% và còn cát dồn chờ mà 10 giây hộp nhận dưới 15 hạt. Sau 3 giây
+      hiện "Băng nghẽn!". Lý do thêm luật: trước đó vài hạt đúng màu lọt xuống cứ đặt lại
+      bộ đếm kẹt, ván hỏng kéo dài nhiều phút.
+   Cả hai cách: nếu còn cứu được bằng cách mở hộp khóa thì chờ 12 giây (JAM_LOCK_STEPS).
 7. Vì sức chứa khớp đúng số hạt nên thắng = 0 hạt ngoài hộp, và level phải xả được
    100%: hết dây thì không gì giữ cát lại (test_drain).
-
-8. Dây đếm ngược (sọc đỏ đen, có thẻ số): giảm 1 mỗi dây NGƯỜI CHƠI cắt, tính từ đầu
-   ván; về 0 thì tự đứt, xử lý y như bị cắt. Dây tự đứt không trừ dây khác. Còn 1-2 thì
-   thẻ đỏ, đập, tóe lửa. Vuốt đứt sớm được (tính 1 nhát).
-     O4-O5 = 12, F3-O3 = 20, B2-R276 = 26, K4-K6 = 32
-   Chọn theo đo: tới nhát đó bên dưới thường đã trống nên khi nổ có cát đổ thật.
+8. Dây đếm ngược (sọc đỏ đen, có thẻ số): KHÔNG cắt tay được. Số giảm 1 mỗi dây thường
+   NGƯỜI CHƠI cắt, tính từ đầu ván; về 0 (đủ ngưỡng) thì tự đứt, xử lý y như bị cắt. Dây
+   tự đứt không trừ dây khác. Còn 1-2 thì thẻ đỏ, đập, tóe lửa.
 9. Hộp "?": mọi hộp ẩn vẽ giống hệt nhau, giấu cả số; tới đầu cột thì lật lộ màu.
 10. Hộp khóa: hiện màu, sức chứa và số ốc còn phải rơi (đếm mọi ốc từ đầu ván). Đủ thì
-   mở ngay, kể cả khi còn trong hàng đợi. Không hộp nào vừa ẩn vừa khóa.
-11. Mỗi cơ chế có 1 dòng hướng dẫn, chỉ hiện ở ván đầu (sau nhát cắt 1, 3, 5).
+    mở ngay, kể cả khi còn trong hàng đợi. Không hộp nào vừa ẩn vừa khóa.
+11. Hướng dẫn: Lv 1 có bàn tay vuốt. Lv 2-5 mở bảng làm tối màn, vùng sáng chỉ vật thể
+    của mechanic mới, game dừng tới khi chạm. Bảng hiện mỗi lần tải trang, không hiện khi
+    chơi lại. 3 câu gợi ý cũ sau nhát 1/3/5 đã bỏ. Chữ hướng dẫn dây đếm ngược ('fuse')
+    có ý không tự cắt được dây này.
+12. Thắng thì lưu level kế, nút "Level tiếp theo"; Lv 10 thì "Chơi lại từ đầu".
+13. Chọn level: bấm nút "Level N" trên HUD hoặc "Chọn level" ở bảng thắng/thua. Mở sẵn mọi
+    level; game dừng khi bảng mở (openSelect / closeSelect, test_select).
 
-Hộp theo cột (ra trước -> sau):
-  Cột 1: trắng 357, trắng 357 [ẩn], tím 274, tím 275 [ẩn]
-  Cột 2: tím 274, tím than 319 [ẩn], tím than 319 [khóa, 14 ốc], trắng 357
-  Cột 3: trắng 357, da cam 179, tím than 319, tím than 319
-  Cột 4: tím 275, trắng 358 [khóa, 11 ốc], da cam 179, đỏ 33
+10 level (tranh Lv 10 ở Pictures/Level_ios/Level_ios_Publishing, 9 tranh còn lại ở
+Pictures/Level_Publishing của sand_scratch). Các cột số: dây đếm ngược / khung / hộp "?" /
+hộp khóa, đếm theo lvNN.js.
 
-Màu:            trắng   tím than   tím    da cam   đỏ
-Số hạt:         1.786     1.276    1.098     358     33
-Tổng sức chứa:  1.786     1.276    1.098     358     33
+  Lv  Tranh    Độ khó       Mechanic thêm                  Đếm  Khung  "?"  Khóa
+   1  LV_661   Easy         không (có bàn tay vuốt)          0    0     0     0
+   2  LV_27    Easy         dây tự đứt                       3    0     0     0
+   3  LV_728   Easy         khung ghim                       0    1     0     0
+   4  LV_18    Hard         hộp "?"                          0    0     4     0
+   5  LV_657   Hard         hộp khóa                         0    0     0     3
+   6  LV_658   Super Hard   đủ 4 mechanic                    3    1     3     2
+   7  LV_44    Super Hard   đủ 4 mechanic                    3    1     3     3
+   8  LV_778   Super Hard   đủ 4 mechanic                    3    1     3     3
+   9  LV_733   Nightmare    đủ 4 mechanic                    4    1     4     3
+  10  LV_224   Nightmare    đủ 4 mechanic                    5    2     5     4
 
-Bố cục: 63 dây, 38 ốc, 2 khung (vòng 2: 77 dây, 48 ốc).
-Độ thuần màu 32 ngăn (tỉ lệ hạt màu chủ đạo, đo lúc dựng level): trung bình 74% (vòng 2:
-78%). Các ngăn lớn giữ nguyên: vành mũ trái 100%, chóp mũ 100%, kính 100%, mảng trắng
-phải 99%, mặt dưới vành 96%, cổ 86%, khuôn mặt 83%. Giảm vì gộp lá: cụm lá góc phải trên
-35%, lá trái 40-50%, lá phải dưới 42%, góc áo trái dưới 40%.
+Thứ tự hộp và dây đếm ngược của từng level xem thẳng trong lvNN.js.
 
-Cân độ khó (tools/bot_balance.js, sim thật). MẪU NHỎ, đo trên đúng cách xếp hộp ở trên
-trong lần tìm thứ tự hộp; user yêu cầu bỏ phép đo 96 ván mỗi nhóm:
-  look    thắng 42/42   nhìn màu và chỗ trống trên băng, 15% nét phí
-  random  thắng  1/21   cắt bừa
-  bottom  thắng  0/21   cắt từ dưới lên, không nhìn màu
-  look chỉ dùng thứ người chơi thấy (không biết màu hộp "?"). Cả ba đều là máy.
-  Lúc mở màn không cột nào nhận tím than, nên cắt bừa ở đáy áo dễ thua rất sớm (với cách
-  xếp cùng thứ tự màu, bot cắt bừa trung bình chưa xong nổi 1 hộp).
+Riêng Lv 10 (LV_224): 63 dây, 38 ốc, 2 khung (kính, mặt).
+  Màu:     trắng   tím than   tím    da cam   đỏ
+  Số hạt:  1.786     1.276    1.098     358     33      (tổng 4.551, đo ở vòng 3)
+Độ thuần màu 32 ngăn (tỉ lệ hạt màu chủ đạo, đo ở vòng 3): trung bình 74%. Các ngăn lớn:
+vành mũ trái 100%, chóp mũ 100%, kính 100%, mảng trắng phải 99%, mặt dưới vành 96%, cổ
+86%, khuôn mặt 83%. Thấp do gộp lá: cụm lá góc phải trên 35%, lá trái 40-50%, lá phải
+dưới 42%, góc áo trái dưới 40%.
 
 --------------------------------------------------------------------------------
 4. PHẦN NÀO LẤY TỪ REPO, PHẦN NÀO TỰ VIẾT
@@ -138,41 +181,90 @@ LẤY TỪ REPO SandScratch_Playable (bỏ type rồi gộp, không viết lại
 TỰ VIẾT, trong game_core.js:
 - Mất điểm tựa (Sim.supported), chống bắc vòm (arch), mép vách không được ngủ (cliff),
   hạt còn chồng lên nhau không được ngủ (crowded).
+- Luật cắt theo độ lộ (Sim.buildRopeRim, sandCover, exposed, canCut) và viền sáng của
+  dây cắt được.
 - Băng chuyền dạng ray (Sim.stepBelt). Không dùng vortex của repo vì vành của repo cao
   bằng 1/3 tranh và sức chứa chỉ là ngưỡng đếm; luật thua ở đây cần sức chứa chính xác.
 - Dựng dây, khung, thành, phễu, sàn thành segment cho solver (Sim.buildSolver).
 - Lưới an toàn chống xuyên dây sau mỗi step (Sim.crossesLive; đếm ở sim.guarded).
-- Input, hộp, ốc/khung rơi, toàn bộ render three.js.
+- Input, hộp, ốc/khung rơi, chọn level, bảng hướng dẫn, toàn bộ render three.js.
 
 --------------------------------------------------------------------------------
 5. CÁCH BUILD & TEST (Git Bash; path phải dạng C:/..., không dùng /c/...)
 --------------------------------------------------------------------------------
+Build và đo:
 R="C:/JoyCraft_Projects/ClaudeDemoGame3D/Let It Drop"
-node "$R/src/tools/bake_level.js"            # chỉ khi đổi tranh hoặc cỡ lưới
-node "$R/src/tools/build_solver.js"          # chỉ khi sửa solver_src
+node "$R/src/tools/bake_level.js" N           # khi đổi tranh, palette hoặc cỡ lưới của Lv N
+node "$R/src/tools/level_check.js" N <out.png>  # soi số liệu, lỗi, ảnh overlay của Lv N
+node "$R/src/tools/build_solver.js"           # chỉ khi sửa solver_src
 node "$R/src/tools/build_single.js" "$R/src" "$R/LetItDrop.html"
-bash "$R/src/tools/run.sh" "$R/LetItDrop.html" "C:/tmp/a.png" 4000 "$R/src/tools/test_win.js"
-     (tương tự test_lose, test_sim, test_drain, test_stroke, test_screw, test_frame,
-      test_box, test_fuse, test_lock, test_hidden; tất cả phải ra "pass":true)
-node "$R/src/tools/bot_balance.js" 24        # đo tỉ lệ thắng 3 bot, 14 worker
-node "$R/src/tools/bot_balance.js" search    # tìm thứ tự hộp khác
-Đổi level hoặc LEVEL.boxes thì chạy lại bot_balance.js, rồi chép ván thắng nó in ra vào
-SOL của test_win.js và seq của test_box.js.
+LV=N NW=5 node "$R/src/tools/bot_balance.js" 40   # tỉ lệ thắng 3 bot, 5 worker, 40 ván
+LV=N node "$R/src/tools/bot_balance.js" search    # tìm thứ tự hộp khác
+
+Test bằng runner chung, chạy từ gốc repo ClaudeDemoGame3D (không dùng tools/run.sh cũ;
+luôn truyền LV):
+LV=N node .claude/pipeline/engine_template/tools/run.js --suite "Let It Drop/LetItDrop.html" --tests "Let It Drop/src/tools"
+
+- Test chung mọi level: level, replay, box, sim, drain, reach, stall, cutrule, win (chọn bằng
+  --only level,replay,box,sim,drain,reach,stall,cutrule,win). Lv 1-9: 9/9 PASS mỗi level.
+- Lv 10 chạy cả 17 bài (thêm lose, stroke, screw, frame, fuse, lock, hidden, select):
+  17/17 PASS.
+- test_cutrule kiểm luật cắt mới: dây đếm ngược, dây bị cát vùi, tia lửa, viền sáng.
+- test_fuse và test_stroke override canCut (tắt riêng luật lộ) để kiểm luật đếm và luật
+  1 nét = 1 dây. Đoạn so "cắt tay với tự đứt" trong test_fuse giờ so với cut(i, true) nên
+  yếu hơn trước.
+- test_replay, test_win, test_box gọi G.newGame() ngay sau G.pause(): trước khi pause,
+  game đã chạy một số step không cố định làm lệch pha băng chuyền, khiến replay Lv 9 lúc
+  qua lúc rớt.
+- Đổi level, LEVEL.boxes hoặc luật cắt thì chạy lại bot_balance.js, rồi chép ván thắng
+  vào trường sol của lvNN.js (test_replay, test_box, test_win đọc từ đó).
+- sol hiện tại của cả 10 level đã sinh lại theo luật cắt mới: 40 ván mỗi kiểu (seed
+  1..40), thêm một bước là phát lại tối đa 12 ứng viên trên 12 seed và lấy ván bền nhất.
 
 --------------------------------------------------------------------------------
 6. API DEBUG (window.__game)
 --------------------------------------------------------------------------------
 CFG, Sim, state {phase, won, lost, boxes, total, cuts}, sim, game
+levelId, levelIds, nextId, tutOpen
+skipTut()        đóng bảng hướng dẫn      showTut(kind)  'fuse'|'frame'|'hidden'|'lock'
+forceEnd(won)    ép kết thúc ván
 pause(bool)      dừng sim (vẫn vẽ)        step(n)      chạy n step đồng bộ
 settle(max)      chạy tới khi cát lắng    counts()     {pic,active,rest,belt,box,pool,total}
 anim(giây)       chạy phần hình (rơi, đậy nắp) không cần chờ frame
 swipe([[x,y],..]) vuốt bằng pointer event thật, tọa độ px ảnh
-cutById('O4-O5') cắt thẳng 1 dây
+cutById('O4-O5') cắt 1 dây không cần vuốt (vẫn theo canCut)
 timing {sum,n,max} ms mỗi step   newGame()   showEnd()
 
 --------------------------------------------------------------------------------
-7. KẾT QUẢ ĐO (máy dev, chỉ CPU của sim)
+7. KẾT QUẢ ĐO
 --------------------------------------------------------------------------------
+ĐỘ KHÓ (tools/bot_balance.js, sim thật, theo luật cắt mới). Số ván thắng, 40 ván mỗi
+kiểu.
+  look    nhìn màu và chỗ trống trên băng, 15% nét phí; chỉ dùng thứ người chơi thấy
+          (không biết màu hộp "?")
+  random  cắt bừa
+  bottom  cắt từ dưới lên, không nhìn màu
+Cả 3 kiểu chỉ chọn dây canCut, chờ cát rơi cho dây lộ ra, hết dây cắt được thì kết thúc
+ván. Bản rút gọn playQuick (dùng trong search) không có vật lý nên chỉ loại dây đếm
+ngược, KHÔNG xét lộ.
+
+  Lv   Độ khó        look     random   bottom   nhát trong sol   sol thắng /12 seed
+   1   Easy          40/40    32/40    40/40    17               12
+   2   Easy          40/40    35/40    22/40    21               12
+   3   Easy          39/40    20/40    40/40    22               12
+   4   Hard          34/40     2/40     0/40    42               11
+   5   Hard          36/40    11/40     3/40    38                9
+   6   Super Hard    26/40     6/40     0/40    48               12
+   7   Super Hard    24/40     0/40     0/40    53               12
+   8   Super Hard    29/40     0/40     0/40    44               12
+   9   Nightmare     22/40     0/40     0/40    57               12
+  10   Nightmare     21/40     4/40     4/40    51               12
+
+Sai số khoảng ±15 điểm. Thứ tự hộp cực nhạy (đổi 1 hộp có thể đi từ 0 tới 100%), sửa
+dây/hộp/khóa/vật lý thì phải đo lại. Cả ba đều là máy, chưa có người thật chơi thử.
+
+HIỆU NĂNG VÀ BẢO TOÀN (đo ở vòng 3 trên tranh LV_224, máy dev, chỉ CPU của sim; chưa đo
+lại ở vòng 4):
 - Chơi từ dưới lên, cắt mỗi 1,5 s: trung bình 1,3 ms/step, tệ nhất 5,6 ms.
 - Ca nặng nhất (cắt hết 63 dây cùng lúc, 3.822 hạt động): trung bình 3,4 ms, 6,4 ms khi
   trên 1.500 hạt, tệ nhất 9,6 ms. Ngân sách 1 step là 33 ms.
@@ -183,8 +275,13 @@ timing {sum,n,max} ms mỗi step   newGame()   showEnd()
 8. GIỚI HẠN ĐÃ BIẾT / VIỆC LÀM TIẾP
 --------------------------------------------------------------------------------
 - Chưa đo fps thật và chưa thử trên điện thoại thật; chưa có người thật chơi thử.
-- 1 ván thắng: test_win 44 nét, 206 giây sim; 5 ván bot lẻ 44-58 nét, 211-261 giây
-  (vòng 2: 64-69 nét, 5-6 phút). Phải vét sạch từng hạt nên vẫn khá dài.
+- sol không chắc thắng trong game thật vì kết quả nhạy với thời điểm cắt: sol Lv 9 thua
+  nếu ván đã chạy trước đúng 3 step; thử 8 mốc chạy trước thì Lv 4, 5, 7 thắng 7/8, Lv 8
+  thắng 6/8. Test replay/win chỉ kiểm 1 seed cố định.
+- Chưa gặp trạng thái kẹt cứng "còn dây nhưng không dây nào cắt được"; game cũng chưa có
+  luật thua riêng cho trạng thái này.
+- Hộp khóa ở Lv 5-9 chặn đầu cột lâu (trung bình/trung vị khoảng 107-168 giây mỗi ván).
+- Lv 6-10 dài: khoảng 4-5 phút mô phỏng mỗi ván. Phải vét sạch từng hạt mới thắng.
 - Cần WebGL đọc texture trong vertex shader (gần như mọi máy hiện nay).
 - Không có âm thanh.
 - Repo gốc không kèm file license trong bản tải về: cần xác nhận quyền dùng nếu

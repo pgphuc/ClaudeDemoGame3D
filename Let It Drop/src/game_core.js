@@ -7,12 +7,14 @@
  * File này chỉ có phần repo không có: mất điểm tựa theo dây, đóng băng/đánh thức hạt, dựng
  * dây/khung/thành/phễu thành segment cho solver, băng chuyền, hộp, luật chơi, render three.js.
  *
+ * Nhiều level: levels/lvNN.js + gridNN.js, chọn khi nạp (khối LEVEL_IDS bên dưới). Mechanic nào level không có thì bỏ trống.
+ *
  * Áp dụng delta:
  *  [ADD-1] cát PBD fixed-step 30 Hz ......... SandSolver.step() (code repo), gọi từ Sim.step()
- *  [ADD-2] tranh -> lưới ô cát .............. level_grid.js (tools/bake_level.js) + Sim.reset()
+ *  [ADD-2] tranh -> lưới ô cát .............. levels/gridNN.js (tools/bake_level.js) + Sim.reset()
  *  [ADD-3] ốc hết dây thì rơi ............... Sim.cut() -> onScrew; ốc KHÔNG va chạm với cát
  *  [ADD-4] khung cố định ghim bởi ốc ........ CFG.LEVEL.frames, Sim.dropScrew()
- *  [MOD-3] [MOD-5] vuốt cắt, 1 nét = 1 dây .. Game.strokeStart/strokeTo/strokeEnd
+ *  [MOD-3] [MOD-5] vuốt cắt, 1 nét = 1 dây .. Game.strokeStart/strokeTo/strokeEnd; chỉ dây lộ: Sim.canCut()/exposed()
  *  [MOD-6] dây bám nét tranh ................ CFG.LEVEL.screws/ropes
  *  [MOD-7] băng chuyền + hộp theo màu ....... Sim.stepBelt()
  *  [MOD-8] dây không nối 2 ốc ghim ......... checkRopes()
@@ -25,13 +27,33 @@
 'use strict';
 var NODE = typeof document === 'undefined';
 var SS = NODE ? require('./sand_solver.js') : root.SandSolver, ST = SS.SAND_TUNING;
-var GRID = NODE ? require('./level_grid.js') : root.LEVEL_GRID;
+
+/* Chọn level 1 LẦN khi nạp (đổi level = tải lại trang) nên GRID/HEX/CFG là hằng module.
+ * Level = levels/lvNN.js (viết tay) + levels/gridNN.js (bake_level.js). Browser: window.__LV | ?lv=N -> localStorage -> level đầu. Node: env LV, mặc định 10. */
+var LV_KEY = 'letitdrop.lv', LEVEL_IDS, LEVEL, GRID;
+(function () {
+  var byNumber = function (a, b) { return a - b; }, wanted, id;
+  if (NODE) {
+    var fs = require('fs'), dir = __dirname + '/levels/', suffix = {};
+    fs.readdirSync(dir).forEach(function (f) { var m = /^lv(\d+)\.js$/.exec(f); if (m) suffix[+m[1]] = m[1]; });
+    LEVEL_IDS = Object.keys(suffix).map(Number).sort(byNumber);
+    wanted = +(process.env.LV || 10); id = suffix[wanted] ? wanted : LEVEL_IDS[0];
+    if (!fs.existsSync(dir + 'grid' + suffix[id] + '.js')) throw new Error('LEVEL: chưa có grid' + suffix[id] + '.js, chạy node tools/bake_level.js ' + id);
+    LEVEL = require(dir + 'lv' + suffix[id] + '.js'); GRID = require(dir + 'grid' + suffix[id] + '.js');
+    return;
+  }
+  var levels = root.LEVELS || {}, grids = root.GRIDS || {};
+  LEVEL_IDS = Object.keys(levels).map(Number).filter(function (n) { return grids[n]; }).sort(byNumber);
+  wanted = root.__LV !== undefined ? root.__LV : new URLSearchParams(location.search).get('lv');
+  if (wanted === null) try { wanted = localStorage.getItem(LV_KEY); } catch (e) {}
+  id = LEVEL_IDS.indexOf(+wanted) >= 0 ? +wanted : LEVEL_IDS[0];
+  LEVEL = levels[id]; GRID = grids[id];
+})();
 
 /* ============================== CFG ======================================= */
 var CFG = {
-  PICTURE: 'LV_224',
-  LEVEL_NAME: 'Màn 224',
-  HINT_ROPE: 'O1-O2',       // dây đáy mà bàn tay gợi ý vuốt lúc mở màn
+  PICTURE: LEVEL.picture,
+  HINT_ROPE: LEVEL.hintRope,   // dây mà bàn tay gợi ý vuốt lúc mở màn (null = không gợi ý)
 
   /* --- lưới cát (2:3) --- 1 ô = 1 hạt, ô vuông cạnh = đường kính hạt */
   GRID_W: GRID.w, GRID_H: GRID.h,
@@ -58,45 +80,18 @@ var CFG = {
   BOX: { x: [100, 300, 500, 700], w: 176, h: 96, y: 1406, peek: 31,
     MOUTH: 62, TAKE: 14, CLOSE_STEPS: 26 },                   // nửa bề ngang vùng hút, số hạt hút tối đa mỗi step, thời gian đóng nắp + dồn
   JAM_STEPS: 60,            // băng đầy mà không hạt nào khớp hộp đang mở, kéo dài chừng này step -> THUA
+  STALL_FULL: 0.95, STALL_STEPS: 300, STALL_GAIN: 15,   // băng >= 95% và cát còn dồn chờ trên sàn phễu, mà 10 giây hộp nhận chưa tới 15 hạt -> THUA (chờ JAM_LOCK_STEPS nếu còn mở được hộp khóa)
   JAM_LOCK_STEPS: 360,      // như trên nhưng cột đầu còn hộp khóa đúng màu cát trên băng: cho 12 giây để cắt thêm dây, làm rơi ốc mở khóa
 
-  /* --- LEVEL: ốc [x,y] (px ảnh); dây = chuỗi id nối bằng '-', mỗi đoạn giữa 2 id là 1 dây.
+  /* --- LEVEL (object của levels/lvNN.js): { id, diff 1..4, picture, palette [[id,tên,hex] x tối đa 5], tut null|'fuse'|'frame'|'hidden'|'lock', hintRope, sol,
+   *     ốc [x,y] (px ảnh); dây = chuỗi id nối bằng '-', mỗi đoạn giữa 2 id là 1 dây.
    *     'Lyyy'/'Ryyy'/'Txxx' = neo trên thành trái/phải/mép trên.
    *     frames: đa giác kín; pins = ốc ghim (>= 3), phải nằm trên đỉnh đa giác. Dây không được nối 2 ốc ghim
    *     hay khuất sau viền khung (checkRopes báo lỗi ngay khi dựng).
-   *     fuses: dây đếm ngược { id: x } = tự đứt khi người chơi đã cắt x dây (đếm từ đầu ván).
+   *     fuses: dây đếm ngược { id: x } = KHÔNG cắt tay được, chỉ tự đứt khi người chơi đã cắt x dây thường (đếm từ đầu ván).
+   *     Dây thường chỉ cắt được khi "lộ": có ít nhất 1 phía không chạm cát (Sim.exposed).
    *     boxes: 4 cột, đầu mảng = hộp ra trước. 'tim?' = ẩn màu tới khi lên đầu cột; 'than!14' = khóa tới khi 14 ốc đã rơi. Sức chứa KHÔNG khai ở đây: tính từ số hạt thật (Sim.buildBoxes) --- */
-  LEVEL: {
-    screws: {
-      K1: [190, 280], K2: [243, 196], K4: [425, 148], K6: [592, 205], K7: [626, 276], K9: [425, 246],
-      B1: [110, 298], B2: [715, 308], G1: [218, 428], G2: [430, 346], G3: [597, 348], F1: [262, 508],
-      F3: [297, 596], F4: [487, 594], H2: [703, 376], H3: [695, 550], Y2: [165, 441], S0: [150, 668],
-      C1: [92, 800], A1: [46, 950], D2: [145, 800], N0: [345, 640], N2: [400, 820], N4: [470, 802],
-      P1: [374, 950], SH2: [612, 866], SH3: [672, 925], SH5: [704, 1050], X1: [562, 700], X2: [690, 735],
-      O1: [125, 1206], O2: [192, 1206], O3: [264, 1206], O4: [324, 1206], O5: [432, 1206], O7: [582, 1206],
-      O8: [645, 1206], O10: [742, 1206]
-    },
-    ropes: [
-      'L340-B1-K1', 'K1-K2-K4-K6-K7', 'K1-K9-K7', 'K7-B2-R276', 'L103-K1', 'K1-T225', 'K2-T415',
-      'K6-T440', 'K7-T664', 'K7-R125', 'L450-Y2-G1', 'K9-G2', 'G3-H2-R395', 'F4-H3-R493',
-      'F1-S0', 'Y2-S0', 'L552-S0', 'L676-S0', 'S0-C1', 'L872-C1', 'S0-F3',
-      'C1-A1-O1', 'C1-O2', 'S0-D2-O3', 'F3-O3', 'F3-N0-N2-O7', 'N0-O4', 'N2-P1-O5',
-      'F4-N4-O8', 'N4-SH2-SH3-SH5-O10', 'F4-X1-SH2', 'R655-X2-SH2', 'R851-SH3', 'SH5-R1105', 'L1206-O1-O2-O3-O4-O5-O7-O8-O10-R1206'
-    ],
-    fuses: { 'O4-O5': 12, 'F3-O3': 20, 'B2-R276': 26, 'K4-K6': 32 },
-    frames: [
-      { id: 'kinh', pins: ['G1', 'G2', 'G3'],
-        pts: ['G1', [330, 384], 'G2', [520, 336], 'G3', [586, 402], [552, 448], [508, 470], [462, 455], [432, 415], [405, 376], [378, 415], [345, 455], [295, 470], [248, 456]] },
-      { id: 'mat', pins: ['F1', 'F3', 'F4'],
-        pts: ['F1', [248, 456], [295, 470], [345, 455], [378, 415], [405, 376], [432, 415], [462, 455], [508, 470], [552, 448], [531, 512], 'F4', 'F3'] }
-    ],
-    boxes: [
-      ['trang', 'trang?', 'tim', 'tim?'],
-      ['tim', 'than?', 'than!14', 'trang'],
-      ['trang', 'cam', 'than', 'than'],
-      ['tim', 'trang!11', 'cam', 'do']
-    ]
-  }
+  LEVEL: LEVEL
 };
 
 /* ============================== SIM ======================================= */
@@ -168,7 +163,7 @@ Sim.prototype.build = function () {
     var e = [r.a, r.b].map(function (q) { return [q.x + (q.wall === 'L' ? -0.5 : q.wall === 'R' ? 0.5 : 0), q.y + (q.wall === 'T' ? 0.5 : 0)]; });   // kéo dài qua thành để không hở mép
     seg.push(e[0][0], e[0][1], e[1][0], e[1][1]); thr.push(c.ROPE_R / self.S + c.R);
   });
-  this.frames = L.frames.map(function (f) {
+  this.frames = (L.frames || []).map(function (f) {
     var fr = { id: f.id, seg0: thr.length, pins: f.pins.map(function (k) { pt[k].frame = f.id; return pt[k]; }), pts: f.pts.map(function (p) { return Array.isArray(p) ? p : L.screws[p]; }) };
     if (fr.pins.length < 3) throw new Error('LEVEL: khung ' + f.id + ' cần >= 3 ốc ghim');
     fr.pts.forEach(function (p, j) {
@@ -220,6 +215,8 @@ Sim.prototype.build = function () {
   this.hx = Float32Array.from(hx); this.hy = Float32Array.from(hy);
   this.pCell = new Int32Array(this.n);
   for (i = 0; i < N; i++) if (this.cellP[i] >= 0) this.pCell[this.cellP[i]] = i;
+  this.buildRopeRim();
+  this.cover = new Uint8Array(N);                      // cache của sandCover()
 
   this.buildSolver();
   this.buildBoxes();
@@ -240,9 +237,70 @@ Sim.prototype.build = function () {
   this.ci = new Int32Array(n); this.ent = new Int32Array(n);
 };
 
+function perColor() { return GRID.colors.map(function () { return 0; }); }      // mảng đếm theo màu của level
+
+/* Viền mỗi dây cho exposed(): ropeRim[i] = [gx, gy, dx, dy, ...] = mọi ô kề 4 hướng với dải ô dây i chiếm, kèm hướng đi ra.
+ * Xét cả dải dưới mép tranh (gy >= GH) để dây nằm sát/dưới đáy có ô kề hở. Ngoài thành trái/phải/trần thì bỏ luôn (không bao giờ hở).
+ * Bỏ ô kề ở đoạn đầu dây bị ốc che (chiếu lên dây cách đầu có ốc <= SCREW_R, như ropesHit): nếu không, dây bị vùi kín vẫn "lộ"
+ * chỉ vì đầu dây ở ốc sát đáy thò ra khỏi tranh. */
+Sim.prototype.buildRopeRim = function () {
+  var GW = this.GW, GH = this.GH, D = this.D, H = this.H, S = this.S, sg = this.sg, thr = this.sgThr, screwRadius = this.cfg.SCREW_R;
+  this.ropeRim = this.ropes.map(function (rope, i) {
+    var ux = rope.b.px - rope.a.px, uy = rope.b.py - rope.a.py, length = Math.hypot(ux, uy);
+    var from = rope.a.wall ? -Infinity : screwRadius, to = rope.b.wall ? Infinity : length - screwRadius;
+    function inBand(gx, gy) { return segDist((gx + 0.5) * D, H - (gy + 0.5) * D, sg, i * 4) < thr[i]; }
+    function underScrew(gx, gy) {
+      var along = (((gx + 0.5) * D * S - rope.a.px) * ux + ((gy + 0.5) * D * S - rope.a.py) * uy) / length;
+      return along <= from || along >= to;
+    }
+    var rim = [];
+    for (var gy = 0; gy < GH + 8; gy++) for (var gx = 0; gx < GW; gx++) {
+      if (!inBand(gx, gy)) continue;
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (dir) {
+        var nx = gx + dir[0], ny = gy + dir[1];
+        if (nx >= 0 && nx < GW && ny >= 0 && !inBand(nx, ny) && !underScrew(nx, ny)) rim.push(nx, ny, dir[0], dir[1]);
+      });
+    }
+    return Int16Array.from(rim);
+  });
+};
+/* Ô lưới đang bị hạt ĐÃ RƠI nằm đè (cát chất đống vùi dây): hạt REST, hoặc ACTIVE gần đứng yên (still > 0; hạt đang bay qua không tính).
+ * Hạt phủ mọi ô có tâm cách nó < 0.8 ô. Hạt còn PIC không ghi ở đây (xét thẳng qua cellP). Tính lười 1 lần mỗi stepNo. */
+Sim.prototype.sandCover = function () {
+  var cover = this.cover;
+  if (this.coverStep === this.stepNo) return cover;
+  this.coverStep = this.stepNo; cover.fill(0);
+  var GW = this.GW, GH = this.GH, D = this.D, H = this.H, st = this.st;
+  for (var i = 0; i < this.n; i++) {
+    if (!(st[i] === REST || (st[i] === ACTIVE && this.still[i] > 0))) continue;
+    var u = this.x[i] / D - 0.5, v = (H - this.y[i]) / D - 0.5, u0 = Math.floor(u), v0 = Math.floor(v);
+    for (var gy = v0; gy <= v0 + 1; gy++) for (var gx = u0; gx <= u0 + 1; gx++)
+      if (gx >= 0 && gx < GW && gy >= 0 && gy < GH && (gx - u) * (gx - u) + (gy - v) * (gy - v) < 0.64) cover[gy * GW + gx] = 1;
+  }
+  return cover;
+};
+/* Dây i "lộ" = có ít nhất 1 ô viền không có cát. Với mỗi ô viền, đi ra xa dây theo (dx,dy):
+ *  dưới mép tranh -> hở | ngoài thành/trần -> kín | ô có hạt: hở nếu hạt đã rời tranh và không hạt rơi nào đè
+ *  | ô dây/khung còn sống -> kín | ô của dây/khung đã đứt (khe 1-3 ô, hình vẫn phủ cát bên cạnh): nhìn xuyên qua như cellSide. */
+Sim.prototype.exposed = function (i) {
+  var rim = this.ropeRim[i], cover = this.sandCover(), GW = this.GW, GH = this.GH;
+  for (var a = 0; a < rim.length; a += 4) {
+    for (var q = 0, gx = rim[a], gy = rim[a + 1]; q < 4; q++, gx += rim[a + 2], gy += rim[a + 3]) {
+      if (gy >= GH) return true;
+      if (gx < 0 || gx >= GW || gy < 0) break;
+      var k = gy * GW + gx, p = this.cellP[k];
+      if (p >= 0) { if (this.st[p] !== PIC && !cover[k]) return true; break; }
+      if (this.cellHeld(k) || cover[k]) break;
+    }
+  }
+  return false;
+};
+/* Luật cắt tay, dùng bởi cut(), Game.strokeTo/drawRopes/drawHint, tools/bot_balance.js. Dây đếm ngược không bao giờ cắt tay được. */
+Sim.prototype.canCut = function (i) { return !!this.live[i] && !this.ropes[i].fuse && this.exposed(i); };
+
 /* Hộp: mỗi màu chia ĐỀU số hạt thật của màu đó cho các hộp cùng màu -> tổng sức chứa = tổng số hạt, từng màu một. */
 Sim.prototype.buildBoxes = function () {
-  var self = this, names = GRID.colors.map(function (q) { return q.id; }), total = this.colorTotal = [0, 0, 0, 0, 0], num = [0, 0, 0, 0, 0], seen = [0, 0, 0, 0, 0], cap = [0, 0, 0, 0, 0], i;
+  var self = this, names = GRID.colors.map(function (q) { return q.id; }), total = this.colorTotal = perColor(), num = perColor(), seen = perColor(), cap = perColor(), i;
   for (i = 0; i < this.n; i++) total[this.type[i]]++;
   var B = this.cfg.LEVEL.boxes;
   var spec = function (c) { var m = /^(\w+?)(\?|!(\d+))?$/.exec(c) || [], x = +m[3] || 0; if (x > self.screws.length) throw new Error('LEVEL: hộp ' + c + ' đòi nhiều ốc hơn số ốc có'); return { t: names.indexOf(m[1]), hidden: m[2] === '?', lock: x }; };
@@ -315,14 +373,15 @@ Sim.prototype.stepBelt = function () {
   }
 
   /* phễu -> băng: hạt ở 2 lớp sát sàn rơi vào chỗ trống ngay dưới nó. Hết chỗ thì sàn giữ lại, cát tự dồn lên trong phễu */
-  if (this.beltN < this.beltCap) {
+  var waiting = this.beltN >= this.beltCap;             // còn hạt nằm chờ trên sàn phễu vì băng hết chỗ
+  if (!waiting) {
     var pool = this.solver.pool, P = pool.positions, lim = this.floorY + 3.2 * c.R;
     for (k = 0; k < pool.count && this.beltN < this.beltCap;) {
       if (P[k * 2 + 1] > lim) { k++; continue; }
       i = pool.colorIds[k];
       var m0 = Math.round((P[k * 2] * S - B.x0 - this.beltR - this.beltOff) / this.beltPitch), hit = -1;
       for (j = 0; j < 5 && hit < 0; j++) { m = (((m0 + (j + 1 >> 1) * (j & 1 ? 1 : -1)) % M) + M) % M; for (var q = 0; q < K; q++) if (this.slot[m * K + q] < 0) { hit = m * K + q; break; } }
-      if (hit < 0) { k++; continue; }
+      if (hit < 0) { waiting = true; k++; continue; }
       this.slot[hit] = i; this.beltN++; this.beltType[this.type[i]]++; st[i] = BELT; this.blend[i] = 0;
       this.ox[i] = this.x[i]; this.oy[i] = this.y[i];
       pool.removeAt(k); if (k < pool.count) this.poolIdx[pool.colorIds[k]] = k;
@@ -333,7 +392,12 @@ Sim.prototype.stepBelt = function () {
   var jam = this.beltN >= this.beltCap && !this.closing && !this.beltMatch();
   this.jam = jam ? this.jam + 1 : 0;
   /* băng đầy nhưng mở được hộp khóa thì thoát: cho thêm thời gian */
-  this.grace = jam && this.liveRopes > 0 && this.cols.some(function (q) { var b = q.boxes[q.head]; return b && self.locked(b) && self.beltType[b.type] > 0; });
+  var openable = this.liveRopes > 0 && this.cols.some(function (q) { var b = q.boxes[q.head]; return b && self.locked(b) && self.beltType[b.type] > 0; });
+  this.grace = jam && openable;
+  /* THUA vì nghẽn: băng gần đầy, cát dồn chờ, hộp chỉ nhận lác đác. Không có luật này thì vài hạt đúng màu lọt xuống cứ đưa jam về 0, ván hỏng kéo dài nhiều phút */
+  this.waitT = waiting ? 30 : Math.max(0, this.waitT - 1);
+  if (this.closing || !this.waitT || this.beltN < this.beltCap * c.STALL_FULL || this.boxed - this.stallBox >= c.STALL_GAIN) { this.stall = 0; this.stallBox = this.boxed; } else this.stall++;
+  this.stallMax = openable ? c.JAM_LOCK_STEPS : c.STALL_STEPS;
 };
 Sim.prototype.beltMatch = function () {        // số hạt trên băng mà hộp đang mở nhận được
   var n = 0, seen = 0;
@@ -341,7 +405,7 @@ Sim.prototype.beltMatch = function () {        // số hạt trên băng mà h�
   return n;
 };
 Sim.prototype.won = function () { return this.boxed === this.n; };
-Sim.prototype.jammed = function () { return this.jam >= (this.grace ? this.cfg.JAM_LOCK_STEPS : this.cfg.JAM_STEPS); };
+Sim.prototype.jammed = function () { return this.jam >= (this.grace ? this.cfg.JAM_LOCK_STEPS : this.cfg.JAM_STEPS) || this.stall >= this.stallMax; };
 
 /* Nối vào solver gốc: dây + khung + thành + phễu thành mảng segment, tranh thành occupancy field.
  * Tham số dựng y như AdRoot.makeSolverParams() của repo, trừ băng chuyền/cửa trượt/escape-guard = tắt. */
@@ -421,9 +485,9 @@ Sim.prototype.reset = function (seed) {
   this.vx.fill(0); this.vy.fill(0); this.st.fill(PIC); this.still.fill(0); this.lax.fill(0); this.pin.fill(0); this.loose.fill(0);
   this.screws.forEach(function (s) { s.left = s.ropes.length; }); this.frames.forEach(function (f) { f.left = f.pins.length; });
   this.cols.forEach(function (c) { c.head = c.close = 0; c.boxes.forEach(function (b) { b.got = 0; }); });
-  this.slot.fill(-1); this.blend.fill(0); this.beltOff = 0; this.beltN = 0; this.beltType = [0, 0, 0, 0, 0]; this.boxed = 0; this.closing = 0; this.jam = 0; this.grace = false;
+  this.slot.fill(-1); this.blend.fill(0); this.beltOff = 0; this.beltN = 0; this.beltType = perColor(); this.boxed = 0; this.closing = 0; this.jam = 0; this.grace = false; this.stall = this.stallBox = this.waitT = 0; this.stallMax = this.cfg.STALL_STEPS;
   this.cuts = 0; this.dropped = 0; this.liveRopes = this.ropes.length;
-  this.nAct = 0; this.stepNo = 0; this.quiet = 0;
+  this.nAct = 0; this.stepNo = 0; this.quiet = 0; this.coverStep = -1;
   this.solver.pool.killAll(); this.segThr.set(this.segThr0); this.guarded = 0;
   this.occRaw.fill(0); for (var i = 0; i < this.n; i++) this.setOcc(this.pCell[i], 1);
   this.maxAct = 0;
@@ -433,9 +497,10 @@ Sim.prototype.rnd = function () {               // xorshift32: chạy lại đư
   return this.seed / 4294967296;
 };
 Sim.prototype.off = function (i) { this.live[i] = 0; this.segThr[i] = 0; };       // segment thôi va chạm, thôi đỡ
-/* auto = dây đếm ngược tự đứt: xử lý y như bị cắt nhưng không tính là 1 lần cắt */
+/* auto = dây đếm ngược tự đứt (hoặc test/bot gỡ dây bỏ qua luật): xử lý y như bị cắt nhưng không tính là 1 lần cắt.
+ * !auto = người chơi cắt: chỉ dây canCut (thường + lộ), nên this.cuts chỉ đếm dây thường do người chơi cắt. */
 Sim.prototype.cut = function (i, auto) {
-  if (!this.live[i]) return false;
+  if (!this.live[i] || (!auto && !this.canCut(i))) return false;
   this.off(i); this.liveRopes--; this.pin.fill(0); this.quiet = 0;
   var r = this.ropes[i], self = this;
   [r.a, r.b].forEach(function (s) { if (!s.wall && --s.left === 0) self.dropScrew(s); });
@@ -684,7 +749,7 @@ Sim.prototype.ropesHit = function (x0, y0, x1, y1) {
   return out.sort(function (a, b) { return a.t - b.t; });
 };
 
-if (typeof document === 'undefined') { module.exports = { CFG: CFG, Sim: Sim, GRID: GRID }; return; }
+if (typeof document === 'undefined') { module.exports = { CFG: CFG, Sim: Sim, GRID: GRID, LEVEL_IDS: LEVEL_IDS }; return; }
 
 /* ============================== GAME ====================================== */
 var $ = function (id) { return document.getElementById(id); };
@@ -693,6 +758,21 @@ var VIEW = { x0: -40, x1: 840, y0: -28, y1: 1612 };  // vùng luôn phải nhìn
 var FLY_STEPS = 10;                               // số step hạt bay từ băng vào hộp
 var WARN = 0.75;                                  // băng đầy từ mức này thì cảnh báo
 var HEX = GRID.colors.map(function (c) { return c.hex; });
+/* pha màu hex với xám 'target' (0 = đen, 255 = trắng) theo tỉ lệ k */
+function mixHex(hex, target, k) { return '#' + [1, 3, 5].map(function (i) { var v = parseInt(hex.substr(i, 2), 16); return (Math.round(v + (target - v) * k) + 256).toString(16).slice(1); }).join(''); }
+/* kiểu vẽ hộp theo từng màu (Game.paintBox): suy từ hex nên level nào cũng dùng được. light = nền sáng, pale = gần trắng */
+var LOOK = HEX.map(function (hex) {
+  var c = [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16); }), light = (c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114) / 255 > 0.6, pale = Math.min(c[0], c[1], c[2]) > 200;
+  return { light: light, pale: pale, rim: mixHex(hex, 255, 0.45), ink: !light ? '#ffffff' : pale ? '#2a1d5c' : mixHex(hex, 0, 0.7) };
+});
+var DIFF_NAMES = ['', 'Easy', 'Hard', 'Super Hard', 'Nightmare'];   // index = LEVEL.diff, màu = CSS .d1..d4
+var TUTORIALS = {                                                   // key = LEVEL.tut -> [tiêu đề, nội dung]
+  fuse: ['Dây tự đứt', 'Không tự cắt được dây này. Mỗi lần bạn cắt 1 dây thường, số giảm 1. Về 0 là nó tự đứt, cát đổ xuống.'],
+  frame: ['Khung ghim', 'Không cắt được khung. Cắt hết dây nối vào các ốc ghim thì khung rơi, cát bên trong đổ ra.'],
+  hidden: ['Hộp bí ẩn', 'Hộp "?" giấu màu. Lên đầu hàng nó mới lộ màu.'],
+  lock: ['Hộp khóa', 'Hộp khóa chưa nhận cát. Làm rơi đủ số ốc ghi trên ổ khóa thì hộp mở.']
+};
+function saveLevel(id) { try { localStorage.setItem(LV_KEY, id); } catch (e) {} }
 
 function hash(n) { var s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); }
 
@@ -702,12 +782,16 @@ function Game() {
   this.timing = { sum: 0, n: 0, max: 0 };
   this.state = {};
   this.trail = []; this.parts = [];
-  this.stroke = null; this.hintOff = false; this.tipSeen = {}; this.stateId = 0; this.cutAt = -9;
+  this.stroke = null; this.tut = null;                        // tut != null: bảng hướng dẫn đang mở, sim dừng, không cắt được
+  this.selecting = false;                                     // bảng chọn level đang mở: sim dừng, không cắt được (tách khỏi paused)
   this.hintRope = this.sim.ropes.find(function (r) { return r.id === CFG.HINT_ROPE; });
+  this.hintOff = !this.hintRope;
+  this.nextId = LEVEL_IDS[(LEVEL_IDS.indexOf(LEVEL.id) + 1) % LEVEL_IDS.length];   // level cuối -> quay về level đầu
   this.initGL();
   this.bindUI();
   this.newGame();
   this.resize();
+  if (LEVEL.tut) this.showTut(LEVEL.tut);                   // chỉ lúc mở trang, newGame() không gọi lại
 }
 
 /* ---------- luật chơi ---------- */
@@ -721,12 +805,13 @@ Game.prototype.newGame = function () {
   sim.onFuse = function (r) { self.snapRope(r.idx, 0.5, 0, 1, true); };
   sim.onUnlock = function (b) { self.vis[b.idx].unlock = 0.001; };
   sim.onBoxFull = function (b) { self.vis[b.idx].leave = 0; };
-  this.stateId++;
+  this.hideTut();
   this.state = { phase: 'play', won: false, lost: false, boxes: 0, total: sim.boxes.length, cuts: 0 };
   this.stroke = null; this.trail.length = 0; this.parts.length = 0; this.flying = []; this.fall = [];
   this.endAt = 0;
   this.maskData.set(this.maskInit); this.maskTex.needsUpdate = true;
   for (i = 0; i < this.ropeFx.length; i++) this.ropeFx[i] = { cut: false, vib: 0, vt: 0 };
+  this.canStamp = null;                                       // buộc drawRopes tính lại dây nào cắt được
   sim.screws.forEach(function (q) { self.resetMesh(self.screwMesh[q.id], q.px, q.py); });
   sim.frames.forEach(function (f) { var m = self.frameMesh[f.id]; self.resetMesh(m, m.home[0], m.home[1]); m.hit = 0; });
   this.fuses.forEach(function (f) { f.shown = -1; f.pop = 0; });
@@ -755,6 +840,10 @@ Game.prototype.finish = function (won) {
     ? 'Đủ ' + st.total + ' hộp, không sót hạt cát nào, với ' + st.cuts + ' nhát cắt.'
     : 'Băng đã đầy mà không hộp nào đang mở nhận được màu cát trên đó. Hãy nhìn màu các hộp trước khi cắt dây.';
   $('ovEnd').className = 'ov ' + (won ? 'win' : 'lose');
+  if (won) saveLevel(this.nextId);                            // lưu ngay: đóng trang ở màn thắng vẫn qua level
+  $('btnNext').style.display = won ? '' : 'none';
+  $('btnNext').textContent = LEVEL.id === LEVEL_IDS[LEVEL_IDS.length - 1] ? 'Chơi lại từ đầu' : 'Level tiếp theo';
+  $('btnReplay').className = won ? 'btn small' : 'btn';
   this.endAt = this.time + (won ? 1.6 : 0.6);
   if (won) this.confetti();
   this.syncHUD();
@@ -763,7 +852,7 @@ Game.prototype.showEnd = function () { this.endAt = 0; $('ovEnd').classList.add(
 
 /* ---------- vuốt cắt [MOD-3] ---------- */
 Game.prototype.strokeStart = function (x, y) {
-  if (this.state.phase !== 'play') return;
+  if (this.state.phase !== 'play' || this.tut || this.selecting) return;
   this.stroke = { x: x, y: y, cut: false, hit: {} };
   this.trail.length = 0; this.trail.push({ x: x, y: y, t: this.time });
 };
@@ -775,8 +864,13 @@ Game.prototype.strokeTo = function (x, y) {
   }
   if (d < 0.5) return;
   this.touchFrames(s.x, s.y, x, y);
-  // hits đã xếp theo thứ tự dọc đường đi -> 1 pointermove nhảy qua nhiều dây vẫn chỉ cắt dây gặp đầu tiên
-  var h = this.sim.ropesHit(s.x, s.y, x, y)[0];
+  // hits đã xếp theo thứ tự dọc đường đi -> 1 pointermove nhảy qua nhiều dây vẫn chỉ cắt dây CẮT ĐƯỢC gặp đầu tiên;
+  // dây không cắt được đứng trước nó chỉ rung + tia lửa, dao không cùn
+  var hits = this.sim.ropesHit(s.x, s.y, x, y), h = null;
+  for (var n = 0; n < hits.length && !h; n++) {
+    if (this.sim.canCut(hits[n].i)) h = hits[n];
+    else this.touchRope(hits[n].i, s.x + dx * hits[n].t, s.y + dy * hits[n].t);
+  }
   if (h) {                                     // vệt sáng dừng đúng chỗ cắt, phần còn lại của đoạn là vệt cùn
     s.cut = true; this.cutRope(h.i, h.s, dx, dy);
     var hx = s.x + dx * h.t, hy = s.y + dy * h.t;
@@ -795,17 +889,27 @@ Game.prototype.touchFrames = function (x0, y0, x1, y1) {
       var t = ((p[0] - x0) * uy - (p[1] - y0) * ux) / den, u = ((p[0] - x0) * dy - (p[1] - y0) * dx) / den;
       if (t < 0 || t > 1 || u < 0 || u > 1) continue;
       stk.hit[f.id] = 1; self.frameMesh[f.id].hit = 1;
-      for (var a = 0; a < 9; a++) { var an = Math.random() * 6.283, sp = 90 + Math.random() * 200;
-        self.parts.push({ x: x0 + dx * t, y: y0 + dy * t, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp, g: 300, life: 0.3, age: 0, w: 11, h: 11, rot: 0, vr: 0, c: [1, 0.9, 0.55], round: 1 }); }
+      self.sparks(x0 + dx * t, y0 + dy * t);
       return;
     }
   });
+};
+/* vuốt qua dây không cắt được (chưa lộ / đếm ngược): rung + tia lửa, mỗi nét 1 lần cho mỗi dây. Gọi từ strokeTo */
+Game.prototype.touchRope = function (i, x, y) {
+  var key = 'rope' + i; if (this.stroke.hit[key]) return;
+  this.stroke.hit[key] = 1; this.ropeFx[i].vib = 5; this.ropeFx[i].vt = 0;
+  this.sparks(x, y);
+};
+/* chùm tia lửa "không đứt được" tại (x,y) px ảnh */
+Game.prototype.sparks = function (x, y) {
+  for (var a = 0; a < 9; a++) { var an = Math.random() * 6.283, sp = 90 + Math.random() * 200;
+    this.parts.push({ x: x, y: y, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp, g: 300, life: 0.3, age: 0, w: 11, h: 11, rot: 0, vr: 0, c: [1, 0.9, 0.55], round: 1 }); }
 };
 Game.prototype.strokeEnd = function () { this.stroke = null; };
 Game.prototype.cutRope = function (i, s, dx, dy) {
   var sim = this.sim;
   if (!sim.cut(i)) return;
-  this.state.cuts++; this.cutAt = this.time;
+  this.state.cuts++;
   this.hintOff = true;
   this.snapRope(i, s, dx, dy);
   this.syncHUD();
@@ -909,16 +1013,15 @@ Game.prototype.sparkle = function (x, y, t) {
     this.parts.push({ x: x + (Math.random() - 0.5) * 120, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 700, life: 0.4 + Math.random() * 0.3, age: 0, w: k % 3 ? 9 : 14, h: k % 3 ? 9 : 14, rot: a, vr: 6, c: k % 3 ? [c.r * 0.8 + 0.2, c.g * 0.8 + 0.2, c.b * 0.8 + 0.2] : [1, 0.93, 0.6], round: k % 3 ? 0 : 1 }); }
 };
 /* 6 kiểu hình: 'mask' hộp ẩn (giống hệt nhau, không màu không số) | 'lock' hộp khóa + số ốc còn thiếu | 'wait' hộp chờ | 'back' lòng hộp | 'front' kính + thanh số | 'seal' hộp đã đậy nắp */
-var RIM = ['#ffffff', '#9c86d8', '#c08be6', '#ffd9b3', '#ff8a80'], INK = ['#2a1d5c', '#ffffff', '#ffffff', '#4a2208', '#ffffff'];
 Game.prototype.paintBox = function (cv, b, kind) {
-  var X = CFG.BOX, w = X.w, h = X.h, g = cv.getContext('2d'), c = HEX[b.type], rim = RIM[b.type], ink = INK[b.type];
+  var X = CFG.BOX, w = X.w, h = X.h, g = cv.getContext('2d'), c = HEX[b.type], look = LOOK[b.type], rim = look.rim, ink = look.ink;
   g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, w + 12, h + 12); g.translate(6, 6);
   function rr(x, y, W, H, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + W, y, x + W, y + H, r); g.arcTo(x + W, y + H, x, y + H, r); g.arcTo(x, y + H, x, y, r); g.arcTo(x, y, x + W, y, r); g.closePath(); }
   function num(txt) { g.font = '800 22px "Segoe UI",Roboto,Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = ink; g.fillText(txt, w / 2, h - 15); }
-  if (kind === 'back') { rr(2, 2, w - 4, h - 4, 12); g.fillStyle = b.type === 0 ? '#3d3778' : '#8682bd'; g.fill(); g.globalAlpha = 0.25; g.fillStyle = c; g.fill(); g.globalAlpha = 1; return; }
+  if (kind === 'back') { rr(2, 2, w - 4, h - 4, 12); g.fillStyle = look.pale ? '#3d3778' : '#8682bd'; g.fill(); g.globalAlpha = 0.25; g.fillStyle = c; g.fill(); g.globalAlpha = 1; return; }
   if (kind === 'front') {
     g.fillStyle = c; g.beginPath(); g.moveTo(3, h - 30); g.lineTo(w - 3, h - 30); g.lineTo(w - 3, h - 14); g.arcTo(w - 3, h - 3, w - 14, h - 3, 11); g.lineTo(14, h - 3); g.arcTo(3, h - 3, 3, h - 14, 11); g.closePath(); g.fill();
-    g.globalAlpha = 0.28; g.fillStyle = b.type === 0 ? '#8f86c9' : '#fff'; g.fillRect(6, h - 30, (w - 12) * b.got / b.cap, 27); g.globalAlpha = 1;
+    g.globalAlpha = 0.28; g.fillStyle = look.pale ? '#8f86c9' : '#fff'; g.fillRect(6, h - 30, (w - 12) * b.got / b.cap, 27); g.globalAlpha = 1;
     g.fillStyle = 'rgba(255,255,255,.16)'; rr(9, 8, 10, h - 46, 5); g.fill();
     rr(3, 3, w - 6, h - 6, 12); g.lineWidth = 7; g.strokeStyle = c; g.stroke(); rr(1, 1, w - 2, h - 2, 13); g.lineWidth = 2.5; g.strokeStyle = rim; g.stroke();
     num(b.got + '/' + b.cap); return;
@@ -930,7 +1033,7 @@ Game.prototype.paintBox = function (cv, b, kind) {
   if (kind === 'wait') { num('' + b.cap); return; }
   if (kind === 'mask') { g.fillStyle = 'rgba(30,34,60,.35)'; g.fillRect(4, h - 31, w - 8, 27); num('?'); g.font = '800 50px "Segoe UI",Roboto,Arial,sans-serif'; g.fillText('?', w / 2, 36); return; }
   if (kind === 'lock') {                                        // dải dưới (phần thò ra khi xếp hàng): ổ khóa nhỏ + số ốc | sức chứa
-    var pad = function (x, y, k) { g.save(); g.translate(x, y); g.scale(k, k); g.lineWidth = 3.6; g.strokeStyle = b.type === 0 || b.type === 3 ? '#5b6480' : '#e9edf5'; g.beginPath(); g.arc(0, -4, 5.5, Math.PI, 0); g.lineTo(5.5, 0); g.moveTo(-5.5, -4); g.lineTo(-5.5, 0); g.stroke(); rr(-9, -1, 18, 14, 3); g.fillStyle = '#f2b632'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = '#5a3a06'; g.stroke(); g.fillStyle = '#5a3a06'; g.beginPath(); g.arc(0, 5, 2.3, 0, 7); g.fill(); g.restore(); };
+    var pad = function (x, y, k) { g.save(); g.translate(x, y); g.scale(k, k); g.lineWidth = 3.6; g.strokeStyle = look.light ? '#5b6480' : '#e9edf5'; g.beginPath(); g.arc(0, -4, 5.5, Math.PI, 0); g.lineTo(5.5, 0); g.moveTo(-5.5, -4); g.lineTo(-5.5, 0); g.stroke(); rr(-9, -1, 18, 14, 3); g.fillStyle = '#f2b632'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = '#5a3a06'; g.stroke(); g.fillStyle = '#5a3a06'; g.beginPath(); g.arc(0, 5, 2.3, 0, 7); g.fill(); g.restore(); };
     var n = Math.max(0, b.lock - this.sim.dropped);
     g.lineWidth = 7; g.strokeStyle = 'rgba(12,10,40,.55)'; g.beginPath(); g.moveTo(6, 8); g.lineTo(w - 6, h - 36); g.moveTo(w - 6, 8); g.lineTo(6, h - 36); g.stroke();
     g.lineWidth = 3; g.strokeStyle = '#c9d0de'; g.setLineDash([7, 4]); g.stroke(); g.setLineDash([]);
@@ -1021,7 +1124,7 @@ Game.prototype.initGL = function () {
     // hạ về đúng 800x1200, tránh phụ thuộc cỡ file gốc
     tex.image = img; tex.needsUpdate = true; self.picReady = true;
   };
-  img.src = window.FBX_TEX[CFG.PICTURE];
+  img.src = GRID.tex;
 
   // mặt nạ phần tranh còn nguyên: mỗi texel thuộc về ô cát gần nhất
   var MW = sim.GW * 4, MH = sim.GH * 4, own = new Int32Array(MW * MH), cnt = new Int32Array(n + 1);
@@ -1162,6 +1265,12 @@ Game.prototype.initGL = function () {
       c=mix(c,vec3(.20,.10,.05),smoothstep(.78,.95,a));
       gl_FragColor=vec4(c,u.z);
     }` }, flat))), 5);
+
+  // viền sáng quanh dây cắt được: dải riêng rộng hơn dây, nằm trên bóng (4) dưới thân dây (5); u.z = độ hiện 0..1
+  this.glowStrip = new Strip(sim.ropes.length * 11);
+  add(new THREE.Mesh(this.glowStrip.geo, new THREE.ShaderMaterial(Object.assign({
+    uniforms: { off: { value: new THREE.Vector2(0, 0) } }, vertexShader: ropeVS,
+    fragmentShader: 'precision highp float;varying vec3 u;void main(){float a=abs(u.y);vec3 c=mix(vec3(.10,.92,1.),vec3(.92,1.,1.),smoothstep(.62,.40,a));gl_FragColor=vec4(c,(1.-smoothstep(.55,1.,a))*u.z);}' }, flat))), 4.5);
 
   // dây đếm ngược: dải riêng, sọc đỏ đen, lõi cháy chạy dọc dây; u.z > 1 = sắp nổ
   this.fuseStrip = new Strip(this.sim.ropes.length * 6);
@@ -1313,6 +1422,7 @@ Game.prototype.resize = function () {
   el.style.left = this.offX + 400 * s + 'px'; el.style.top = this.offY + (B.yTop + B.yBot) / 2 * s + 'px';
   tip.style.top = this.offY + 34 * s + 'px';
   this.syncBelt(true);
+  this.layoutTut();
 };
 Game.prototype.drawStatic = function (dpr) {
   var self = this, W = Math.round(this.w * dpr), H = Math.round(this.h * dpr), k = this.scale * dpr, ox = this.offX * dpr, oy = this.offY * dpr;
@@ -1364,7 +1474,9 @@ Game.prototype.drawStatic = function (dpr) {
 
 /* ---------- vẽ mỗi frame ---------- */
 Game.prototype.drawRopes = function (dt) {
-  var R = this.ropeStrip, Z = this.fuseStrip, S, ropes = this.sim.ropes, half = CFG.ROPE_R * 1.95; R.begin(); Z.begin();
+  var R = this.ropeStrip, Z = this.fuseStrip, G = this.glowStrip, S, sim = this.sim, ropes = sim.ropes, half = CFG.ROPE_R * 1.95; R.begin(); Z.begin(); G.begin();
+  // canCut chỉ đổi khi sim bước hoặc có dây đứt: tính lại lúc đó, không phải mỗi frame
+  var stamp = sim.stepNo + ':' + sim.liveRopes, stale = stamp !== this.canStamp; this.canStamp = stamp;
   for (var i = 0; i < ropes.length; i++) {
     var r = ropes[i], f = this.ropeFx[i], k, pts; S = r.fuse ? Z : R;
     if (!f.cut) {
@@ -1372,6 +1484,11 @@ Game.prototype.drawRopes = function (dt) {
       pts = []; var L = Math.hypot(r.b.px - r.a.px, r.b.py - r.a.py), nx = -(r.b.py - r.a.py) / L, ny = (r.b.px - r.a.px) / L;
       for (k = 0; k < 11; k++) { var t = k / 10, w = f.vib * Math.sin(Math.PI * t) * Math.sin(f.vt * 55); pts.push({ x: r.a.px + (r.b.px - r.a.px) * t + nx * w, y: r.a.py + (r.b.py - r.a.py) * t + ny * w }); }
       S.add(pts, r.fuse ? half * 1.12 : half, 0, 1, r.fuse && this.sim.fuseLeft(r) <= 2 ? function () { return 2; } : null);
+      // viền sáng: f.glow tiến về 1 (cắt được) / 0 trong 0.2s; frame đầu của ván thì đặt thẳng
+      if (stale) f.can = sim.canCut(i);
+      var want = f.can ? 1 : 0;
+      f.glow = f.glow === undefined ? want : f.glow + Math.max(-dt / 0.2, Math.min(dt / 0.2, want - f.glow));
+      if (f.glow > 0) G.add(pts, half * 2.3, 0, 1, function () { return f.glow; });
     } else if (f.age < 1.25) {
       f.age += dt; f.acc = Math.min((f.acc || 0) + dt, 0.05);
       f.halves.forEach(function (h) { if (h.root) { h.pts[0].x = h.root.position.x; h.pts[0].y = -h.root.position.y; } });   // ốc rơi thì mẩu dây rơi theo
@@ -1380,7 +1497,7 @@ Game.prototype.drawRopes = function (dt) {
       f.halves.forEach(function (h) { S.add(h.pts, half, h.u0, h.dir, function (i, m) { return i === m - 1 ? al * 0.4 : al; }); });
     }
   }
-  R.end(); Z.end();
+  R.end(); Z.end(); G.end();
 };
 function verlet(h) {
   var p = h.pts, i, n = p.length;
@@ -1416,24 +1533,76 @@ Game.prototype.confetti = function () {
   for (var i = 0; i < 130; i++) this.parts.push({ x: 400 + (Math.random() - 0.5) * 420, y: 1300, vx: (Math.random() - 0.5) * 1500, vy: -1100 - Math.random() * 1700, g: 900, drag: 1.1,
     life: 2.2 + Math.random() * 1.4, age: 0, w: 13, h: 20, rot: Math.random() * 6, vr: Math.random() * 8 - 4, flip: 5 + Math.random() * 6, c: C[i % 5], round: 0 });
 };
-/* gợi ý bàn tay: vuốt dọc qua dây đáy CFG.HINT_ROPE (y=1206) */
+/* gợi ý bàn tay: vuốt NGANG QUA dây CFG.HINT_ROPE (vị trí, góc bất kỳ) */
 Game.prototype.drawHint = function () {
-  var h = $('hand'), on = !this.hintOff && this.state.phase === 'play' && !this.stroke;
+  var h = $('hand'), on = !this.hintOff && this.state.phase === 'play' && !this.stroke && !this.tut && !this.selecting && this.sim.canCut(this.hintRope.idx);   // không gợi ý dây không cắt được
   h.style.display = on ? 'block' : 'none'; if (!on) return;
   var t = (this.time % 1.9) / 1.9, e = t < 0.18 ? 0 : t > 0.62 ? 1 : (t - 0.18) / 0.44; e = e * e * (3 - 2 * e);
-  var r = this.hintRope, x = (r.a.px + r.b.px) / 2 - 16 + e * 32, y = 1100 + e * 150;
+  var r = this.hintRope, len = Math.hypot(r.b.px - r.a.px, r.b.py - r.a.py), ux = (r.b.px - r.a.px) / len, uy = (r.b.py - r.a.py) / len;
+  if (ux < 0 || (ux === 0 && uy < 0)) { ux = -ux; uy = -uy; }
+  var nx = -uy, ny = ux, mx = (r.a.px + r.b.px) / 2, my = (r.a.py + r.b.py) / 2;     // n = pháp tuyến, hướng vuốt; dây ngang -> đi xuống
+  var sx = mx - nx * 106, sy = my - ny * 106;
+  if (sx < 20 || sx > 780 || sy < 20 || sy > 1290) { nx = -nx; ny = -ny; }           // điểm bắt đầu lọt ra ngoài khung: vuốt chiều ngược
+  var along = -16 + e * 32, across = -106 + e * 150, x = mx + ux * along + nx * across, y = my + uy * along + ny * across;
   h.style.opacity = t < 0.12 ? t / 0.12 : t > 0.75 ? Math.max(0, 1 - (t - 0.75) / 0.15) : 1;
   h.style.transform = 'translate(' + (this.offX + x * this.scale) + 'px,' + (this.offY + y * this.scale) + 'px)';
-  if (t > 0.18 && t < 0.62) this.trail.push({ x: x, y: y, t: this.time, dull: y > 1206 });  // qua dây rồi thì dao cùn
+  if (t > 0.18 && t < 0.62) this.trail.push({ x: x, y: y, t: this.time, dull: across > 0 });  // qua dây rồi thì dao cùn
 };
+
+/* ---------- hướng dẫn mechanic: làm tối màn, khoét sáng quanh mục tiêu, thẻ chữ ---------- */
+/* mục tiêu của từng loại, px ảnh: khung {x0,y0,x1,y1} + đầu ngón tay (fx,fy; fyFlipped = khi tay chỉ từ trên xuống). null = level không có mechanic đó */
+Game.prototype.tutTarget = function (kind) {
+  var sim = this.sim, X = CFG.BOX;
+  function around(x0, y0, x1, y1, fx, fy) { return { x0: x0, y0: y0, x1: x1, y1: y1, fx: fx === undefined ? (x0 + x1) / 2 : fx, fy: fy === undefined ? (y0 + y1) / 2 : fy }; }
+  if (kind === 'fuse') {
+    var id = Object.keys(LEVEL.fuses || {})[0], r = sim.ropes.find(function (q) { return q.id === id; }); if (!r) return null;
+    var mx = (r.a.px + r.b.px) / 2, my = (r.a.py + r.b.py) / 2;                       // thẻ số nằm giữa dây
+    var tag = around(Math.min(r.a.px, r.b.px, mx - 24) - 10, Math.min(r.a.py, r.b.py, my - 24) - 10, Math.max(r.a.px, r.b.px, mx + 24) + 10, Math.max(r.a.py, r.b.py, my + 24) + 10, mx + 14, my + 14);
+    tag.fyFlipped = my - 18; return tag;                                              // không che số trên thẻ
+  }
+  if (kind === 'frame') {
+    var f = sim.frames[0]; if (!f) return null;
+    var xs = f.pts.map(function (p) { return p[0]; }), ys = f.pts.map(function (p) { return p[1]; });
+    return around(Math.min.apply(0, xs) - 22, Math.min.apply(0, ys) - 22, Math.max.apply(0, xs) + 22, Math.max.apply(0, ys) + 22);
+  }
+  var list = sim.boxes.filter(function (b) { return kind === 'hidden' ? b.hidden : kind === 'lock' && b.lock; }).sort(function (a, b) { return (a.row === 0) - (b.row === 0) || a.row - b.row || a.col - b.col; });
+  var b = list[0]; if (!b) return null;
+  // hộp xếp hàng bị hộp trước che, chỉ hở dải dưới cao BOX.peek
+  var bottom = X.y + X.h + b.row * X.peek, top = b.row ? bottom - X.peek : X.y;
+  return around(X.x[b.col] - X.w / 2 - 8, top - 4, X.x[b.col] + X.w / 2 + 8, bottom + 6);
+};
+Game.prototype.showTut = function (kind) {
+  var target = TUTORIALS[kind] && this.tutTarget(kind); if (!target) return false;
+  this.tut = target; this.stroke = null;
+  $('tutTitle').textContent = TUTORIALS[kind][0]; $('tutText').textContent = TUTORIALS[kind][1];
+  $('tut').className = 'show';
+  this.layoutTut();
+  return true;
+};
+Game.prototype.hideTut = function () { this.tut = null; $('tut').className = ''; };
+/* đặt lỗ sáng, ngón tay, thẻ theo kích thước stage hiện tại (gọi lại khi resize). Thẻ nằm dưới hoặc trên, không đè mục tiêu/ngón tay */
+Game.prototype.layoutTut = function () {
+  var T = this.tut; if (!T) return;
+  var s = this.scale, u = this.w / 540, left = Math.max(4 * u, this.offX + T.x0 * s), top = Math.max(4 * u, this.offY + T.y0 * s),
+    right = Math.min(this.w - 4 * u, this.offX + T.x1 * s), bottom = Math.min(this.h - 4 * u, this.offY + T.y1 * s), hole = $('tutHole').style;
+  hole.left = left + 'px'; hole.top = top + 'px'; hole.width = (right - left) + 'px'; hole.height = (bottom - top) + 'px';
+  var fx = this.offX + T.fx * s, fy = this.offY + T.fy * s, flip = fy > this.h * 0.7; if (flip && T.fyFlipped !== undefined) fy = this.offY + T.fyFlipped * s;
+  var pointer = $('tutPointer');   // mục tiêu sát đáy: tay chỉ từ trên xuống
+  pointer.style.left = fx + 'px'; pointer.style.top = fy + 'px'; pointer.className = flip ? 'flip' : '';
+  var card = $('tutCard'), cardH = card.offsetHeight, margin = 8 * u,
+    below = Math.max(bottom + 18 * u, flip ? 0 : fy + 68 * u), above = Math.min(top - 18 * u, flip ? fy - 68 * u : this.h);
+  var y = below + cardH <= this.h - margin ? below : above - cardH >= margin ? above - cardH : this.h - below > above ? this.h - margin - cardH : margin;
+  card.style.top = y + 'px';
+};
+
 Game.prototype.frame = function (now) {
   var dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0; this.last = now; this.time += dt;
-  if (!this.paused) {
+  if (!this.paused && !this.tut && !this.selecting) {
     this.acc = Math.min(this.acc + dt, CFG.DT * CFG.MAX_STEPS_PER_FRAME);
     while (this.acc >= CFG.DT) { this.acc -= CFG.DT; this.stepOnce(); }
     this.alpha = this.acc / CFG.DT;
   } else this.alpha = 1;
-  if (this.endAt && this.time >= this.endAt) this.showEnd();
+  if (this.endAt && this.time >= this.endAt && !this.selecting) this.showEnd();   // màn kết quả chờ đóng bảng chọn level
   this.render(dt);
 };
 Game.prototype.render = function (dt) { this.tickFx(dt); this.renderer.render(this.scene, this.cam); };
@@ -1442,10 +1611,35 @@ Game.prototype.tickFx = function (dt) {      // cập nhật phần hình, chưa
   this.drawHint(); this.drawRopes(dt); this.drawFall(dt); this.drawFuses(dt); this.drawBoxes(dt); this.fuseU.time.value = this.time % 100; this.drawFx(dt); this.syncBelt();
 };
 
+/* ---------- chọn level (#ovSelect): mọi level đều mở ---------- */
+/* gọi 1 lần từ bindUI: mỗi id trong LEVEL_IDS thành 1 nút (tranh root.GRIDS[id].tex, số, độ khó) */
+Game.prototype.buildSelect = function () {
+  var self = this, grid = $('selGrid');
+  LEVEL_IDS.forEach(function (id) {
+    var card = document.createElement('button'), current = id === LEVEL.id, diff = root.LEVELS[id].diff;
+    card.type = 'button'; card.className = current ? 'lvCard cur' : 'lvCard'; card.setAttribute('data-level', id);
+    if (current) card.setAttribute('aria-current', 'true');
+    card.innerHTML = '<img alt="" src="' + root.GRIDS[id].tex + '"><b>Level ' + id + '</b><span class="d' + diff + '">' + DIFF_NAMES[diff] + '</span>' + (current ? '<i>Đang chơi</i>' : '');
+    card.addEventListener('click', function () { if (current) self.closeSelect(); else self.goLevel(id); });
+    grid.appendChild(card);
+  });
+};
+/* nút #lvName, #btnSelect, __game.openSelect. Hủy nét đang vuốt; bảng hướng dẫn đang mở thì bỏ qua */
+Game.prototype.openSelect = function () {
+  if (this.tut) return;
+  this.selecting = true; this.stroke = null;
+  $('ovSelect').classList.add('show');
+};
+Game.prototype.closeSelect = function () { this.selecting = false; $('ovSelect').classList.remove('show'); };
+/* đổi level = lưu rồi tải lại trang (btnNext, thẻ level). loadPage tách riêng để test stub */
+Game.prototype.goLevel = function (id) { saveLevel(id); this.loadPage('?lv=' + id); };
+Game.prototype.loadPage = function (query) { location.search = query; };
+
 /* ---------- HUD + input ---------- */
 Game.prototype.syncHUD = function (pop) {
   var st = this.state, b = $('boxBox');
-  $('lvName').textContent = CFG.LEVEL_NAME;
+  $('lvName').textContent = 'Level ' + LEVEL.id;
+  $('lvDiff').textContent = DIFF_NAMES[LEVEL.diff]; $('lvDiff').className = 'pill d' + LEVEL.diff;
   $('boxes').textContent = st.boxes + '/' + st.total;
   if (pop) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
 };
@@ -1457,11 +1651,9 @@ Game.prototype.syncBelt = function (force) {
     var B = CFG.BELT, k = this.scale, w = $('beltWrap').style;
     if (force) { w.left = this.offX + (B.x0 + 40) * k + 'px'; w.width = (B.x1 - B.x0 - 80) * k + 'px'; w.top = this.offY + (B.yTop + B.yBot) / 2 * k - 9 * k + 'px'; w.height = 18 * k + 'px'; }
   }
-  var c = this.state.cuts, tipN = this.time - this.cutAt < 4.5 ? { 1: 'Dây có số: cắt đủ chừng đó dây nữa là nó tự đứt', 3: 'Hộp có ổ khóa: rơi đủ số ốc đó thì mở nắp', 5: 'Hộp "?": lên đầu cột mới lộ màu' }[c] : '';
-  if (tipN && !this.tipSeen[c]) this.tipSeen[c] = this.stateId;                                   // mỗi câu chỉ hiện ở ván đầu tiên gặp
-  if (tipN && this.tipSeen[c] !== this.stateId) tipN = '';
   var t = this.state.phase !== 'play' ? '' : !this.hintOff ? 'Vuốt ngang 1 dây để thả cát đúng màu hộp đang mở' : s.grace && s.jam > 15 ? this.graceText() :
-    hot ? (s.beltMatch() ? 'Băng chuyền sắp đầy!' : 'Băng sắp đầy: thả màu hộp đang cần!') : tipN || '';
+    s.stall > 90 ? 'Băng nghẽn! Thả màu hộp đang cần: ' + Math.max(0, Math.ceil((s.stallMax - s.stall) * CFG.DT)) + ' giây' :
+    hot ? (s.beltMatch() ? 'Băng chuyền sắp đầy!' : 'Băng sắp đầy: thả màu hộp đang cần!') : '';
   if (tip.textContent !== t) { tip.textContent = t; tip.className = t ? (hot && this.hintOff ? 'on hot' : 'on') : ''; }
 };
 Game.prototype.graceText = function () {       // băng đầy nhưng còn mở được hộp khóa: báo số ốc còn thiếu và thời gian còn lại
@@ -1485,6 +1677,18 @@ Game.prototype.bindUI = function () {
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   $('btnRestart').addEventListener('click', function () { self.newGame(); });
   $('btnReplay').addEventListener('click', function () { self.newGame(); });
+  $('btnNext').addEventListener('click', function () { self.goLevel(self.nextId); });
+  // chọn level: đóng bằng X, chạm nền tối, hoặc Escape
+  this.buildSelect();
+  var openSelect = function () { self.openSelect(); };
+  $('lvName').addEventListener('click', openSelect); $('btnSelect').addEventListener('click', openSelect);
+  $('selClose').addEventListener('click', function () { self.closeSelect(); });
+  $('ovSelect').addEventListener('click', function (e) { if (e.target === this) self.closeSelect(); });
+  window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && self.selecting) self.closeSelect(); });
+  // bảng hướng dẫn phủ kín stage nên cú chạm đóng nó không tới canvas -> không cắt dây
+  var tutPid = null, tutBox = $('tut');
+  tutBox.addEventListener('pointerdown', function (e) { e.preventDefault(); tutPid = e.pointerId; });
+  tutBox.addEventListener('pointerup', function (e) { if (e.pointerId === tutPid) { tutPid = null; self.hideTut(); } });
   window.addEventListener('resize', function () { self.resize(); });
 };
 
@@ -1493,6 +1697,10 @@ function boot() {
   var g = new Game();
   window.__game = {
     CFG: CFG, Sim: Sim, game: g, sim: g.sim, get state() { return g.state; },
+    levelId: LEVEL.id, levelIds: LEVEL_IDS, nextId: g.nextId, get tutOpen() { return !!g.tut; },
+    skipTut: function () { g.hideTut(); }, showTut: function (kind) { return g.showTut(kind); },
+    openSelect: function () { g.openSelect(); }, closeSelect: function () { g.closeSelect(); }, get selectOpen() { return g.selecting; },
+    forceEnd: function (won) { g.finish(won); },             // test: ép kết thúc ván
     pause: function (v) { g.paused = v !== false; },
     step: function (n) { for (var i = 0; i < (n || 1); i++) g.stepOnce(); return g.sim.counts(); },
     settle: function (max) { var k = 0; for (max = max || 1500; k < max && g.state.phase === 'play'; k++) { g.stepOnce(); if (g.sim.isSettled()) break; } return k; },

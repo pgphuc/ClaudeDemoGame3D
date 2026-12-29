@@ -4,7 +4,7 @@ window.__runTest = function () {
   function go(seed, all) {
     s.reset(seed); var o = s.ropes.map(function (_, i) { return i; }).sort(function (a, b) { return s.ropes[a].a.py + s.ropes[a].b.py - s.ropes[b].a.py - s.ropes[b].b.py; }), k = 0;
     function step() { s.step(); for (var a = 0; a < s.beltCap; a++) if (s.slot[a] >= 0) { s.st[s.slot[a]] = 4; s.slot[a] = -1; s.beltN--; } s.beltType = [0, 0, 0, 0, 0]; k++; }
-    o.forEach(function (i) { s.cut(i); if (!all) for (var q = 0; q < 8; q++) step(); });
+    o.forEach(function (i) { s.cut(i, true); if (!all) for (var q = 0; q < 8; q++) step(); });
     while (s.quiet < 120 && k < 4000) step();
     var c = G.counts(); return c.pic + c.active + c.rest + c.belt;
   }

@@ -1,6 +1,8 @@
-/* test_stroke.js — luật "1 nét = 1 dây", không giới hạn số nét, bằng pointer event thật. Đường thử đi ngang áo, qua lần lượt nhiều dây. */
+/* test_stroke.js — luật "1 nét = 1 dây", không giới hạn số nét, bằng pointer event thật. Đường thử đi ngang áo, qua lần lượt nhiều dây.
+ * Luật "lộ" được tắt (canCut = mọi dây thường còn sống), luật lộ kiểm ở test_cutrule.js. Dây đếm ngược không cắt tay, chỉ tự đứt. */
 window.__runTest = function () {
   var G = window.__game, s = G.sim, g = G.game, cv = document.getElementById('cv'), r = {}; G.pause();
+  s.canCut = function (i) { return !!this.live[i] && !this.ropes[i].fuse; };
   var A = [100, 1120], B = [500, 1120];
   function fire(t, p) { var b = cv.getBoundingClientRect(); cv.dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: b.left + g.offX + p[0] * g.scale, clientY: b.top + g.offY + p[1] * g.scale })); }
   function cutList() { return s.ropes.filter(function (q, i) { return !s.live[i]; }).map(function (q) { return q.id; }); }
@@ -19,12 +21,12 @@ window.__runTest = function () {
   // không giới hạn nét: cắt được đủ mọi dây, mỗi dây 1 nét
   G.newGame(); var n = 0, bad = [], auto = 0;
   s.ropes.forEach(function (q, i) {
-    if (!s.live[i]) { auto++; return; }                        // dây đếm ngược đã tự đứt
+    if (q.fuse) { auto++; return; }                            // dây đếm ngược tự đứt
     var ux = q.b.px - q.a.px, uy = q.b.py - q.a.py, L = Math.hypot(ux, uy), ok = false;
     [.5, .4, .6, .3, .7].forEach(function (t) { if (ok) return; var x = q.a.px + ux * t, y = q.a.py + uy * t, e = 12, p = [x - uy / L * e, y + ux / L * e, x + uy / L * e, y - ux / L * e], h = s.ropesHit(p[0], p[1], p[2], p[3]); if (h.length === 1 && h[0].i === i) { ok = true; n += G.swipe([[p[0], p[1]], [p[2], p[3]]]).cuts; } });
     if (!ok) bad.push(q.id);
   });
   r.everyRope = { ropes: s.ropes.length, strokesCut: n, selfCut: auto, unreachable: bad, phase: G.state.phase };
-  r.pass = r.path.length >= 4 && r.rightMany === first + ':1' && r.rightOne === first + ':1' && r.leftMany === last + ':1' && r.leftOne === last + ':1' && r.scrub === first && r.second === 2 && r.miss === 0 && r.screw === 0 && n + auto === s.ropes.length && G.state.cuts === n && !bad.length;
+  r.pass = r.path.length >= 4 && r.rightMany === first + ':1' && r.rightOne === first + ':1' && r.leftMany === last + ':1' && r.leftOne === last + ':1' && r.scrub === first && r.second === 2 && r.miss === 0 && r.screw === 0 && n + auto === s.ropes.length && s.liveRopes === 0 && G.state.cuts === n && !bad.length;
   return r;
 };

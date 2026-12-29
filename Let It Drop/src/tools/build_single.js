@@ -34,6 +34,7 @@ function main() {
       return m;
     }
     const p = path.join(srcDir, src);
+    if (!fs.existsSync(p) && /^levels\//.test(src)) return '';   // level chưa được tạo: bỏ thẻ
     if (!fs.existsSync(p)) {
       console.warn('  ! Thiếu file: ' + p + ' (giữ nguyên thẻ)');
       return m;

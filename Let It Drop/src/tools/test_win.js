@@ -1,7 +1,7 @@
 /* test_win.js — phát lại 1 ván thắng của bot_balance.js bằng pointer event thật, mỗi nét 1 dây -> THẮNG, 0 hạt ngoài hộp. */
 window.__runTest = function () {
-  var SOL = 'B1-K1 O1-O2 K7-R125 L1206-O1 L872-C1 O10-R1206 L340-B1 SH5-R1105 R851-SH3 F4-X1 X2-SH2 F4-H3 S0-D2 O7-O8 O8-O10 O3-O4 O2-O3 F4-N4 D2-O3 G3-H2 H2-R395 O5-O7 B2-R276 K9-K7 A1-O1 N0-O4 N4-O8 N4-SH2 K6-K7 H3-R493 L676-S0 L552-S0 L450-Y2 Y2-S0 K1-K9 F1-S0 K1-K2 S0-F3 F3-N0 Y2-G1 L103-K1 P1-O5 K9-G2 K2-K4'.split(' ');
-  var G = window.__game, s = G.sim, n = 0, maxBelt = 0, steps = 0; G.pause();
+  var G = window.__game, s = G.sim, n = 0, maxBelt = 0, steps = 0; G.pause(); G.newGame();   // reset: bỏ các step vòng lặp game đã chạy trước khi pause (số step không cố định -> kết quả chập chờn)
+  var SOL = G.CFG.LEVEL.sol.split(' ');
   for (var i = 0; i < SOL.length && G.state.phase === 'play'; i++) {
     var j = s.ropes.findIndex(function (q) { return q.id === SOL[i]; }), q = s.ropes[j], ux = q.b.px - q.a.px, uy = q.b.py - q.a.py, L = Math.hypot(ux, uy), ok = false;
     if (!s.live[j]) continue;                                  // dây đếm ngược đã tự đứt
