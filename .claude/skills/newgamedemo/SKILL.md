@@ -18,10 +18,16 @@ File tham chiếu bắt buộc phải đọc trước khi hành động (nếu c
 - `.claude/pipeline/agents/D_fix_debug.md`
 - `.claude/pipeline/templates/*.txt`
 
-Xác định trạng thái hiện tại trước: nếu user gõ `/newgamedemo` mà một demo đã có
-`BUILD_HANDOFF.txt` và họ đang mô tả bug/điều muốn chỉnh → nhảy thẳng tới **Bước 5
-(Agent D)**, không chạy lại A/B/C. Nếu là project/demo mới hoặc chưa có
-`MECHANIC_ORIGINAL.txt` → chạy từ Bước 1.
+Xác định trạng thái hiện tại trước. Nếu là project/demo mới hoặc chưa có
+`MECHANIC_ORIGINAL.txt` → chạy từ Bước 1. Nếu demo đã có `BUILD_HANDOFF.txt` thì
+không chạy lại A/B, đọc dòng `GIAI ĐOẠN:` ở đầu file:
+- `GRAYBOX` + user phản hồi về luật/bug → **Bước 6** (Agent D, vẫn trong graybox).
+- `GRAYBOX` + user xác nhận chốt luật → **Bước 4, giai đoạn 2 (FULL)**.
+- `FULL`, hoặc không có dòng này (demo cũ, coi như FULL) + user mô tả bug/điều muốn
+  chỉnh → **Bước 6** (Agent D).
+
+**Mọi prompt subagent** phải chép kèm các quy tắc ở mục "Quy tắc chạy lệnh" của
+`README.md` (subagent chỉ thấy prompt và file được đưa cho nó).
 
 ## Bước 1 — Hỏi user đủ thông tin cho Agent A + B chạy song song
 
@@ -36,8 +42,8 @@ AskUserQuestion nếu lựa chọn rời rạc) cho tới khi có đủ:
 3. **Ảnh layout tham chiếu** (vd `Layout_*.jpg`) trong `Refs/`, nếu có.
 4. **Bộ asset FBX** và mapping vai trò của chúng — khai báo trong
    `Assets/asset_map.json` của demo. File thiếu → script bỏ qua, game dùng primitive
-   fallback qua `AssetLoader`; Agent C CHỈ dùng asset trong map này, không tự vẽ mesh
-   phức tạp thay FBX.
+   fallback qua `AssetLoader`; ở giai đoạn FULL, Agent C CHỈ dùng asset trong map này,
+   không tự vẽ mesh phức tạp thay FBX (graybox chỉ dùng hình đơn giản, xem Bước 4).
 5. **Yêu cầu thay đổi mechanic** so với gameplay gốc trong video (input trực tiếp
    cho Agent B) — có thể là "không đổi gì, giữ y nguyên gameplay gốc".
 
@@ -77,32 +83,49 @@ Gửi **một message với hai lời gọi Agent tool cùng lúc** (không tu�
 điểm cần user xác nhận (mục 7 của output) — đọc và hỏi user chốt lại trước khi
 đưa cho Agent C, vì Agent C sẽ không xem lại ảnh/video.
 
-## Bước 4 — Chạy Agent C (build)
+## Bước 4 — Chạy Agent C (build 2 giai đoạn)
 
-Chỉ chạy sau khi cả A và B đã xong VÀ mọi điểm suy đoán của A đã được user chốt.
+Giai đoạn 1 chỉ chạy sau khi cả A và B đã xong VÀ mọi điểm suy đoán của A đã được
+user chốt. User yêu cầu rõ là bỏ graybox → bỏ qua, chạy thẳng giai đoạn 2.
 
 - **Agent C** (`subagent_type: general-purpose`, đây là agent nặng nhất — có thể
   cho `model: opus` nếu cần chất lượng code cao hơn): prompt = nội dung
-  `agents/C_build.md` + đường dẫn tuyệt đối tới `MECHANIC_ORIGINAL.txt`,
-  `MECHANIC_CHANGES.txt`, `assets_fbx.js`, thư mục `$SRC` (engine template), và
-  yêu cầu ghi `BUILD_HANDOFF.txt` theo `templates/BUILD_HANDOFF.txt`.
+  `agents/C_build.md` + **giai đoạn cần build** + đường dẫn tuyệt đối tới
+  `MECHANIC_ORIGINAL.txt`, `MECHANIC_CHANGES.txt`, `assets_fbx.js`, thư mục `$SRC`
+  (engine template), và yêu cầu ghi `BUILD_HANDOFF.txt` theo
+  `templates/BUILD_HANDOFF.txt`.
 
-Sau khi Agent C báo xong, tự verify bằng các lệnh ở README Bước 5 (`run.sh`,
-`build_single.js`, kiểm tra `ready=true` và file `.html` cuối tồn tại) trước khi
+**Giai đoạn 1 — GRAYBOX:** 1 level đủ luật core, hình đơn giản màu phẳng, HUD đọc
+được. KHÔNG art, không thêm level, không cân độ khó, không bot. Test: `test_win` và
+tối đa 2-3 test luật core. Ràng buộc "dùng asset trong `asset_map`" không áp dụng ở
+giai đoạn này. Handoff ghi `GIAI ĐOẠN: GRAYBOX (chưa chốt luật)`.
+
+**Giai đoạn 2 — FULL** (chỉ sau cổng chốt luật ở Bước 5): art/asset, các level còn
+lại, balance, juice; ràng buộc asset áp dụng lại. Dùng tiếp Agent C, hoặc nhiều agent
+độc lập chạy song song khi mỗi agent sở hữu file khác nhau (vd art và level).
+Handoff ghi `GIAI ĐOẠN: FULL (luật chốt ngày <YYYY-MM-DD>)`.
+
+Sau khi Agent C báo xong, tự verify bằng các lệnh ở README Bước 5 (`run.js`,
+`build_single.js`, kiểm tra `ready=true` và file `.html` tồn tại) trước khi
 báo cho user — không chỉ tin lời agent.
 
-## Bước 5 — Hướng dẫn user test & thu thập bug
+## Bước 5 — Hướng dẫn user test, cổng chốt luật & thu thập bug
 
-Khi có file `.html` self-contained cuối cùng, báo cho user:
+Khi có file `.html` self-contained, báo cho user:
 - Đường dẫn file để họ double-click mở và chơi thử.
-- Yêu cầu họ báo lại: bug gặp phải (mô tả hoặc ảnh chụp lỗi) hoặc điều muốn
+- Bản graybox: yêu cầu họ xác nhận luật ("chốt luật") hoặc nêu luật cần đổi.
+- Bản FULL: yêu cầu họ báo lại bug gặp phải (mô tả hoặc ảnh chụp lỗi) hoặc điều muốn
   chỉnh tiếp, để chạy Agent D.
 
 Dừng ở đây, chờ user phản hồi. KHÔNG tự bịa bug hay tự chạy Agent D khi chưa có
-phản hồi cụ thể từ user.
+phản hồi cụ thể từ user. **Không bao giờ tự chuyển sang giai đoạn FULL**: im lặng
+không phải là đồng ý.
 
 ## Bước 6 — Khi user báo bug/muốn chỉnh → Agent D
 
+- Đang ở graybox: đổi luật lặp ngay trong graybox cho tới khi user chốt luật.
+- Đang ở FULL mà user đổi một luật core: áp dụng và xác nhận luật với user TRƯỚC,
+  sau đó mới cân lại level.
 - **Agent D** (`subagent_type: general-purpose`): prompt = nội dung
   `agents/D_fix_debug.md` + đường dẫn `$SRC`, `BUILD_HANDOFF.txt` hiện tại, và mô
   tả bug/yêu cầu chỉnh user vừa đưa (kèm ảnh lỗi nếu có).

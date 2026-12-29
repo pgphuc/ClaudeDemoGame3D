@@ -21,14 +21,18 @@ có **input/output riêng** và bàn giao nhau qua file `.txt` — để tiết 
             |                                          |            |
             └──────────────┬───────────────────────────┴────────────┘
                            ▼
-                       AGENT C  (build)  ──►  game_core.js + Game.html + BUILD_HANDOFF.txt
+                       AGENT C  giai đoạn 1: GRAYBOX  ──►  game_core.js + Game.html + BUILD_HANDOFF.txt
+                           ▼
+                       CỔNG "chốt luật" (bạn chơi thử)  ◄──►  AGENT D (đổi luật, lặp trong graybox)
+                           ▼
+                       Giai đoạn 2: FULL (Agent C, hoặc nhiều agent song song khác file)
                            ▼
                        AGENT D  (fix bug, vòng lặp chụp ảnh)  ──►  bản .html cuối
 ```
 
 - **Cơ học (không LLM):** `scripts/embed_fbx.js`, `scripts/extract_frames.sh`
 - **Song song được:** Agent A, B (và bước embed_fbx) chạy độc lập.
-- **Tuần tự:** C cần xong A+B; D cần xong C.
+- **Tuần tự:** C cần xong A+B; FULL cần bạn chốt luật trên bản graybox.
 
 ---
 
@@ -37,6 +41,7 @@ có **input/output riêng** và bàn giao nhau qua file `.txt` — để tiết 
 ```
 .claude/pipeline/
 ├── README.md                     <- file bạn đang đọc
+├── ENGINE_2D_PLAN.txt             <- kế hoạch tách engine 2D (CHƯA LÀM, để sau)
 ├── agents/
 │   ├── A_analyze_gameplay.md      <- prompt/role Agent A (xem video → spec gốc)
 │   ├── B_collect_changes.md       <- prompt/role Agent B (gom thay đổi → delta)
@@ -55,13 +60,16 @@ có **input/output riêng** và bàn giao nhau qua file `.txt` — để tiết 
 
 ## 2. Chuẩn bị 1 lần (yêu cầu môi trường)
 
-- **Node.js** (đã có Node v24 theo overview) — cho `embed_fbx.js` và `build_single.js`.
+- **Node.js** (đã có Node v24 theo overview) — cho `embed_fbx.js`, `build_single.js`
+  và `run.js` (`run.js` cần Node >= 22 vì dùng global `WebSocket`).
 - **ffmpeg** trong PATH — cho `extract_frames.sh`. Kiểm tra: `ffmpeg -version`.
   Nếu chưa có: `winget install ffmpeg`.
-- **Chrome** ở `C:\Program Files\Google\Chrome\Application\chrome.exe` — cho `run.sh`.
+- **Chrome** ở `C:\Program Files\Google\Chrome\Application\chrome.exe` — cho `run.js`.
 - **Engine template** tại `$PIPE/engine_template/` (`lib/` three r136 + FBXLoader +
-  `tools/run.sh`, `tools/build_single.js` + vỏ `game.html`) — lấy từ ArcheroDemo v1;
-  copy cả thư mục này làm khung khởi đầu cho mỗi game mới.
+  `tools/run.js`, `tools/run.sh` (shim), `tools/build_single.js` + vỏ `game.html`) —
+  lấy từ ArcheroDemo v1; copy cả thư mục này làm khung khởi đầu cho mỗi game mới.
+  Demo làm trước đây giữ bản `run.sh` riêng; muốn nâng cấp thì copy `run.js` và
+  `run.sh` từ template.
 
 ---
 
@@ -129,47 +137,98 @@ Giao cho 1 agent với role `agents/B_collect_changes.md`.
 ✅ **PASS khi:** mỗi thay đổi có ID + lý do; mục D (ràng buộc) và E (không đụng tới)
 đã điền. Nếu **không đổi gì** so với gốc → tạo file rỗng chỉ giữ mục D, E.
 
-### Bước 5 — Agent C: build game
-Giao cho 1 agent với role `agents/C_build.md`.
+### Bước 5 — Agent C: build game (2 giai đoạn)
+Giao cho 1 agent với role `agents/C_build.md`, nói rõ đang build giai đoạn nào.
 - **Input:** `$DOCS/MECHANIC_ORIGINAL.txt` + `$DOCS/MECHANIC_CHANGES.txt` + `$SRC/assets_fbx.js` + `$SRC/`.
 - **Output:** `$SRC/game_core.js`, build 1 file `.html`, và `$DOCS/BUILD_HANDOFF.txt`.
+
+**Giai đoạn 1 — GRAYBOX:** 1 level đủ luật core, hình đơn giản màu phẳng, HUD đọc
+được. Không art, không thêm level, không cân độ khó, không bot; test chỉ gồm
+`test_win` và tối đa 2-3 test luật core. Ràng buộc asset trong `asset_map.json` không
+áp dụng ở giai đoạn này.
+
+**Cổng chốt luật:** bạn chơi bản graybox và xác nhận luật ("chốt luật"). Đổi luật thì
+lặp trong graybox qua Agent D. Không tự chuyển giai đoạn; im lặng không phải đồng ý.
+
+**Giai đoạn 2 — FULL** (sau khi chốt luật): art/asset, các level còn lại, balance,
+juice; ràng buộc asset áp dụng lại. Dùng tiếp Agent C, hoặc nhiều agent độc lập song
+song khi mỗi agent sở hữu file khác nhau (vd art và level).
+
+> Bạn yêu cầu rõ là bỏ graybox → chạy thẳng FULL.
 
 Kiểm tra thủ công sau khi C báo xong:
 ```bash
 # Chụp ảnh trạng thái đầu (kiểm layout)
-bash "$SRC/tools/run.sh" "$SRC/game.html" "$SRC/tools/out.png" 2600
+node "$SRC/tools/run.js" "$SRC/game.html" "$SRC/tools/out.png" 2600
 # Chạy 1 kịch bản tới WIN
-bash "$SRC/tools/run.sh" "$SRC/game.html" "$SRC/tools/win.png" 800 "$SRC/tools/test_win.js"
+node "$SRC/tools/run.js" "$SRC/game.html" "$SRC/tools/win.png" 800 "$SRC/tools/test_win.js"
 # Đóng gói 1 file (đặt ngay trong project)
 node "$SRC/tools/build_single.js" "$SRC" "$ROOT/<TenDemo>.html"
 ```
-✅ **PASS khi:** `run.sh` in `ready=true`; ảnh `out.png` đúng layout; `test_win.js` in
-`CODE_RESULT: {won:true,...}`; mở `<TenDemo>.html` (double-click) chơi được.
+✅ **PASS khi:** `run.js` in `ready=true`; ảnh `out.png` đúng layout; `test_win.js` in
+`CODE_RESULT: {won:true,...}`; mở `<TenDemo>.html` (double-click) chơi được;
+`BUILD_HANDOFF.txt` ghi đúng dòng `GIAI ĐOẠN:`.
 ❌ **Bẫy đường dẫn:** nếu `ERR_FILE_NOT_FOUND` → đang truyền `/c/Users/...`; phải là `C:/Users/...`.
 
 ### Bước 6 — Agent D: fix bug & tinh chỉnh
 Giao cho 1 agent với role `agents/D_fix_debug.md`.
 - **Input:** `$SRC/`, `$DOCS/BUILD_HANDOFF.txt`, mô tả bug (text hoặc ảnh lỗi).
 - **Output:** code đã sửa + build lại + cập nhật `BUILD_HANDOFF.txt`.
+- **Đổi luật core khi đã FULL:** áp dụng và xác nhận luật trước, rồi mới cân lại level.
 
 ✅ **PASS khi:** Agent D đưa được **bằng chứng ảnh trước/sau** hoặc `CODE_RESULT`
 chứng minh bug hết; KHÔNG chấp nhận tuyên bố "đã fix" mà không có ảnh/test.
 
 ---
 
-## 4. Checklist tổng (in ra mà tick)
+## 4. Quy tắc chạy lệnh
+
+Áp dụng cho main lẫn mọi subagent (prompt subagent phải chép kèm).
+
+### Runner
+```bash
+node tools/run.js <html> <out.png> <waitMs> [test.js]                        # 1 ảnh / 1 test; in ready=, shot=, CODE_RESULT:
+node tools/run.js --suite <html> [--only win,lose] [--out <dir>] [--jobs N]  # mọi test_*.js song song, mỗi test 1 Chrome, mặc định 4
+```
+- Env: `LV=N`, `SIZE=WxH` (mặc định 540x960), `SW=1` (software GL), `TIMEOUT=s`
+  (mặc định 100, phải nhỏ hơn timeout của lệnh Bash), `SEED`.
+- `bash tools/run.sh ...` vẫn chạy với tham số cũ (shim).
+- Mặc định dùng GPU, chạy real time (không virtual time). Test phải step đồng bộ hoặc
+  return promise. Test nặng (nhiều seed) tách thành nhiều `test_*.js` để chạy song song.
+
+### Chờ job
+- KHÔNG dùng `sleep` hay vòng lặp polling để chờ job.
+- Dự kiến dưới ~150 s: chạy foreground kèm timeout. Lâu hơn: `run_in_background` rồi
+  làm việc khác hoặc kết thúc lượt; harness tự báo khi xong.
+- Không gửi song song nhiều lệnh chờ: chúng xếp hàng chạy lần lượt.
+
+### Bot / solver / balance
+- Khi luật chưa chốt: chỉ kiểm level thắng được, không chạy gì thêm.
+- Sau khi chốt: mỗi lần chạy tối đa ~60 s, ít ván để so các phương án; chỉ 1 lần chạy
+  lớn cho lựa chọn cuối.
+- Script ghi tiến độ ra log để dừng giữa chừng vẫn còn kết quả.
+
+### Test khi fix
+- Mỗi vòng fix chỉ chạy test liên quan tới thay đổi; chạy full suite 1 lần trước khi
+  bàn giao.
+
+---
+
+## 5. Checklist tổng (in ra mà tick)
 
 - [ ] B0 `source config.sh` xong; engine template đã copy vào `$SRC` (lib/, tools/, game.html).
 - [ ] B1 `assets_fbx.js` sinh ra, đủ asset khai báo trong `asset_map.json`.
 - [ ] B2 frame video tách xong.
 - [ ] B3 `MECHANIC_ORIGINAL.txt` đầy đủ, đã chốt các điểm suy đoán.
 - [ ] B4 `MECHANIC_CHANGES.txt` có ID + ràng buộc.
-- [ ] B5 `run.sh` ready=true, layout đúng, test_win `won:true`, `<TenDemo>.html` mở được.
+- [ ] B5 GRAYBOX: `run.js` ready=true, layout đúng, test_win `won:true`, `<TenDemo>.html` mở được.
+- [ ] B5 CỔNG: bạn đã chốt luật.
+- [ ] B5 FULL: art/asset, đủ level, đã balance; full suite (`run.js --suite`) pass.
 - [ ] B6 Bug fix có bằng chứng ảnh/test, handoff cập nhật.
 
 ---
 
-## 5. Vì sao cách này tiết kiệm token (tóm tắt)
+## 6. Vì sao cách này tiết kiệm token (tóm tắt)
 
 1. **Vision 1 lần:** chỉ Agent A xem ảnh; A → text; các agent sau đọc text → rẻ.
 2. **Việc cơ học bỏ khỏi LLM:** nhúng FBX & tách frame là script, không tốn token agent.
@@ -180,7 +239,7 @@ chứng minh bug hết; KHÔNG chấp nhận tuyên bố "đã fix" mà không c
 
 ---
 
-## 6. Mở rộng cho game KHÁC (không chỉ Jelly Drop)
+## 7. Mở rộng cho game KHÁC (không chỉ Jelly Drop)
 
 - Tạo `Assets/asset_map.json` cho demo mới (khai báo bộ FBX + texture).
 - Copy `engine_template/` làm template khởi đầu; Agent C viết lại `game_core.js` theo

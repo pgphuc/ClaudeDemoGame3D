@@ -1,6 +1,7 @@
 ================================================================================
  BUILD_HANDOFF — TÀI LIỆU BÀN GIAO SAU BUILD (do Agent C/D sinh ra)
  Tên game: <...>          Ngày: <YYYY-MM-DD>
+ GIAI ĐOẠN: <GRAYBOX (chưa chốt luật) | FULL (luật chốt ngày YYYY-MM-DD)>
 ================================================================================
 Đây là OVERVIEW bàn giao như file Jelly_Drop_3D_OVERVIEW.txt — để session sau
 (hoặc Agent D fix bug) đọc là tiếp tục được NGAY mà không cần xem lại video.
@@ -31,7 +32,7 @@ Giữ NGẮN nhưng đủ: đường dẫn file, CFG, mechanic đã chốt, các
 --------------------------------------------------------------------------------
 4. CÁCH BUILD & TEST (lệnh cụ thể)
 --------------------------------------------------------------------------------
-<lệnh embed_fbx, run.sh chụp ảnh, build_single.js — copy được chạy luôn>
+<lệnh embed_fbx, node tools/run.js (chụp ảnh, 1 test, --suite), build_single.js — copy được chạy luôn>
 
 --------------------------------------------------------------------------------
 5. API DEBUG (window.__game expose gì)

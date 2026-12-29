@@ -1,0 +1,88 @@
+================================================================================
+ ENGINE_2D_PLAN — KẾ HOẠCH TÁCH ENGINE 2D
+ Trạng thái: CHƯA LÀM, để sau
+================================================================================
+MỤC LỤC
+ 1. Quyết định
+ 2. Hiện trạng
+ 3. Bảng module
+ 4. Không đưa vào engine
+ 5. Điểm phải quyết khi làm
+ 6. Điều kiện bắt đầu
+
+--------------------------------------------------------------------------------
+1. QUYẾT ĐỊNH
+--------------------------------------------------------------------------------
+- Làm runner + process trước.
+- Tách engine 2D từ demo TIẾP THEO, không dựng trên phỏng đoán.
+- Lợi ích kỳ vọng: build lần đầu nhanh hơn, KHÔNG phải giảm số vòng fix.
+- Phần dùng chung chỉ khoảng 15-25% runtime code (ước lượng).
+
+--------------------------------------------------------------------------------
+2. HIỆN TRẠNG
+--------------------------------------------------------------------------------
+- Engine template không có runtime JS và thiên về 3D.
+- Choose A Seat, Fish Shop, Let It Drop đều là 2D về gameplay.
+
+--------------------------------------------------------------------------------
+3. BẢNG MODULE
+--------------------------------------------------------------------------------
+Số dòng tính tại ngày 2026-12-29, trong src/game_core.js của demo tương ứng nếu
+không ghi khác. "Bản tốt nhất" = bản nên lấy làm điểm xuất phát.
+
+[shell]
+  Nội dung : loop, stage scaling/resize, pointer, overlay, __game
+  Bản tốt nhất: Let It Drop 1498-1507 và 1538-1552; step/fastForward và toClient
+             lấy từ Fish Shop
+
+[fx]
+  Nội dung : tween, timeline, particle, shake, floating text
+  Bản tốt nhất: Fish Shop 109-115, 398-423; shake/text lấy từ Archero
+
+[ui]
+  Nội dung : button, panel, tutorial, popup win/lose
+  Bản tốt nhất: tutorial của Let It Drop 1453-1496
+
+[assets + sprite]
+  Nội dung : load ảnh, cache, vẽ
+  Bản tốt nhất: Choose A Seat 169-200; mid/text lấy từ Fish Shop
+
+[level/save/rng]
+  Nội dung : progression, save, seeded RNG
+  Bản tốt nhất: Let It Drop 33-51 và 705; LCG lấy từ Fish Shop
+
+[audio]
+  Nội dung : SFX
+  Bản tốt nhất: Fish Shop 71-100 (demo duy nhất có audio)
+
+[art-pipeline]
+  Nội dung : SVG->PNG, drawing kit, thư viện nhân vật tái dùng được
+  Bản tốt nhất: gộp "Choose A Seat/src/tools/render_svg.js" và
+             "Fish Shop/src/tools/art/render_png.js" (gần trùng nhau);
+             "Choose A Seat/src/tools/art/kit.js"
+
+[level tooling]
+  Nội dung : khung solver/bot dùng chung, game chỉ khai báo luật của mình
+  Bản tốt nhất: Let It Drop src/tools/bot_balance.js, Fish Shop src/tools/bots.js,
+             Choose A Seat src/tools/check_levels.js
+
+--------------------------------------------------------------------------------
+4. KHÔNG ĐƯA VÀO ENGINE
+--------------------------------------------------------------------------------
+- Game rules.
+- Sand simulation.
+- FBX (3D giữ template riêng).
+
+--------------------------------------------------------------------------------
+5. ĐIỂM PHẢI QUYẾT KHI LÀM
+--------------------------------------------------------------------------------
+- Hệ toạ độ logic: Fish Shop 1080x1920, Choose A Seat 1280x720 landscape, Let It
+  Drop khung co giãn (elastic).
+- Time step: variable clamp 0.05, substep 1/60, fixed 30 Hz — phải chọn được.
+- Renderer mặc định: đang nghiêng về canvas 2D.
+
+--------------------------------------------------------------------------------
+6. ĐIỀU KIỆN BẮT ĐẦU
+--------------------------------------------------------------------------------
+- Khi bắt đầu demo 2D tiếp theo.
+================================================================================
