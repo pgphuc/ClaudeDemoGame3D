@@ -1,0 +1,12 @@
+SUMMARY: Đổi luật cắt dây (chỉ cắt dây lộ, dây đếm ngược không cắt tay, độ trễ 0,5 giây) + sol mới cho 10 level — test PASS cả 10 level ở độ trễ 0,3 giây; bản 0,5 giây đang phát hành CHƯA chạy test, CHƯA có người chơi thử trên điện thoại. Commit dac0943, e28ed99.
+
+Đã làm:
+- game_core.js: exposed / canCut / updateOpen, CFG.EXPOSE_DELAY = 0,5; cát đang bay cũng tính là vùi dây; dây cắt được có viền sáng; vuốt dây không cắt được thì rung + tia lửa.
+- Sinh lại sol của 10 level; test_replay, test_win, test_box reset ván trước khi chạy (hết lúc qua lúc rớt ở Lv 9); thêm test_cutrule.
+- Up LetItDrop.html lên https://dev.anid.vn/Let-It-Drop/ : ssh anid, ghi đè /srv/www/dev.anid.vn/Let-It-Drop/demo.html (không phải index.html, đó là trang khung có tab). Bản trước: demo.html.bak-20261229-151801.
+
+Còn lại / lưu ý:
+- Có người khác báo "đang chơi thì link die", CHƯA rõ nguyên nhân. Server vẫn chạy lúc 15:32. Nghi 403 do phân quyền tài khoản; cần biết họ thấy gì trên màn hình, lúc mấy giờ, tài khoản nội bộ hay đối tác.
+- Ghi đè thẳng demo.html làm người tải trang đúng lúc đó có thể nhận file dở. Lần sau up ra file tạm rồi mv.
+- Đang chọn tên mới cho game, đề xuất đầu là Sand Snip; chưa chốt, chưa tra trùng tên trên store.
+- web/index.html trong repo cũ hơn bản trên server (server có thêm bar.js, tabs.js).
