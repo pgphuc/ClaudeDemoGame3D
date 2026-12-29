@@ -88,8 +88,13 @@ hộp khóa.
 1. 1 nét vuốt cắt đúng 1 dây: dây CẮT ĐƯỢC đầu tiên trên đường vuốt. Không giới hạn số
    nét.
    - Cắt được = dây thường đã "lộ": có ít nhất 1 ô kề dây không có cát. Dây còn bị cát
-     bao kín thì không cắt được. Cát đã rơi chất đống đè lên cũng tính là cát. Tính lại
-     theo trạng thái sim, nên cát rơi dần làm dây lộ ra.
+     bao kín thì không cắt được. Cát đã rơi chất đống và cát đang bay ngang qua cũng tính
+     là cát (hạt đã lên băng/vào hộp thì không). Tính lại theo trạng thái sim, nên cát rơi
+     dần làm dây lộ ra.
+   - Độ trễ: dây phải lộ LIÊN TỤC đủ CFG.EXPOSE_DELAY = 0,5 giây (15 step) mới cắt được; bị
+     vùi lại là mất ngay và đếm lại từ đầu. Dây lộ sẵn đầu ván thì cắt được ngay. Có luật
+     này vì lúc cát đang đổ, dây lộ/kín đổi theo từng step nên vuốt liên tục vẫn cắt được.
+     Bộ đếm openSteps cập nhật trong Sim.step (updateOpen).
    - Khi xét lộ: bỏ đoạn đầu dây nằm dưới ốc (trong SCREW_R); ô của dây/khung đã đứt
      không tính là hở mà nhìn xuyên qua (tối đa 4 ô); ngoài thành trái/phải/trần không
      tính hở, dưới đáy tranh tính hở. Ký tự '0' trong grid là màu số 0 chứ không phải ô
@@ -209,7 +214,8 @@ LV=N node .claude/pipeline/engine_template/tools/run.js --suite "Let It Drop/Let
   --only level,replay,box,sim,drain,reach,stall,cutrule,win). Lv 1-9: 9/9 PASS mỗi level.
 - Lv 10 chạy cả 17 bài (thêm lose, stroke, screw, frame, fuse, lock, hidden, select):
   17/17 PASS.
-- test_cutrule kiểm luật cắt mới: dây đếm ngược, dây bị cát vùi, tia lửa, viền sáng.
+- test_cutrule kiểm luật cắt mới: dây đếm ngược, dây bị cát vùi, tia lửa, viền sáng, độ trễ.
+- Các kết quả PASS trên chạy với EXPOSE_DELAY = 0,3; sau khi đổi lên 0,5 chưa chạy lại test.
 - test_fuse và test_stroke override canCut (tắt riêng luật lộ) để kiểm luật đếm và luật
   1 nét = 1 dây. Đoạn so "cắt tay với tự đứt" trong test_fuse giờ so với cut(i, true) nên
   yếu hơn trước.
@@ -239,7 +245,7 @@ timing {sum,n,max} ms mỗi step   newGame()   showEnd()
 7. KẾT QUẢ ĐO
 --------------------------------------------------------------------------------
 ĐỘ KHÓ (tools/bot_balance.js, sim thật, theo luật cắt mới). Số ván thắng, 40 ván mỗi
-kiểu.
+kiểu. Đo với EXPOSE_DELAY = 0,3 giây, chưa đo lại ở 0,5.
   look    nhìn màu và chỗ trống trên băng, 15% nét phí; chỉ dùng thứ người chơi thấy
           (không biết màu hộp "?")
   random  cắt bừa
@@ -249,16 +255,16 @@ ván. Bản rút gọn playQuick (dùng trong search) không có vật lý nên 
 ngược, KHÔNG xét lộ.
 
   Lv   Độ khó        look     random   bottom   nhát trong sol   sol thắng /12 seed
-   1   Easy          40/40    32/40    40/40    17               12
+   1   Easy          40/40    33/40    40/40    17               12
    2   Easy          40/40    35/40    22/40    21               12
    3   Easy          39/40    20/40    40/40    22               12
-   4   Hard          34/40     2/40     0/40    42               11
-   5   Hard          36/40    11/40     3/40    38                9
-   6   Super Hard    26/40     6/40     0/40    48               12
-   7   Super Hard    24/40     0/40     0/40    53               12
-   8   Super Hard    29/40     0/40     0/40    44               12
-   9   Nightmare     22/40     0/40     0/40    57               12
-  10   Nightmare     21/40     4/40     4/40    51               12
+   4   Hard          35/40     1/40     0/40    42               11
+   5   Hard          36/40    10/40     0/40    38                9
+   6   Super Hard    25/40     6/40     0/40    48               12
+   7   Super Hard    22/40     1/40     0/40    53               12
+   8   Super Hard    28/40     1/40     0/40    44               12
+   9   Nightmare     20/40     0/40     0/40    57               12
+  10   Nightmare     19/40     4/40     3/40    51               12
 
 Sai số khoảng ±15 điểm. Thứ tự hộp cực nhạy (đổi 1 hộp có thể đi từ 0 tới 100%), sửa
 dây/hộp/khóa/vật lý thì phải đo lại. Cả ba đều là máy, chưa có người thật chơi thử.
@@ -275,6 +281,7 @@ lại ở vòng 4):
 8. GIỚI HẠN ĐÃ BIẾT / VIỆC LÀM TIẾP
 --------------------------------------------------------------------------------
 - Chưa đo fps thật và chưa thử trên điện thoại thật; chưa có người thật chơi thử.
+- sol của 10 level chưa phát lại ở EXPOSE_DELAY = 0,5 (ở 0,3 thì pass cả 10).
 - sol không chắc thắng trong game thật vì kết quả nhạy với thời điểm cắt: sol Lv 9 thua
   nếu ván đã chạy trước đúng 3 step; thử 8 mốc chạy trước thì Lv 4, 5, 7 thắng 7/8, Lv 8
   thắng 6/8. Test replay/win chỉ kiểm 1 seed cố định.

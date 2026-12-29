@@ -4874,6 +4874,7 @@ var CFG = {
 
   /* --- sim: mọi hằng vật lý lấy từ SAND_TUNING của repo; ở đây chỉ có phần thêm --- */
   DT: 1 / 30, MAX_STEPS_PER_FRAME: ST.grainMaxSolverStepsPerFrame,
+  EXPOSE_DELAY: 0.5,         // giây: dây thường phải lộ LIÊN TỤC chừng này mới cắt được (cát đang đổ làm exposed() nháy theo từng step)
   R: ST.grainParticleRadius,
   OCC_SUB: 2, OCC_DILATE: 1,  // mỗi ô cát = 2x2 ô occupancy (0.12 wu, repo 0.1025), dilate 1 ô = bán kính hạt
   CONTACT_ITERS: 5, CONTACT_PUSH: 0.12,   // repo 3 và 0.06: đủ cho dòng chảy, không đủ cho đống sâu 25 hạt đứng trên dây
@@ -4903,7 +4904,7 @@ var CFG = {
    *     frames: đa giác kín; pins = ốc ghim (>= 3), phải nằm trên đỉnh đa giác. Dây không được nối 2 ốc ghim
    *     hay khuất sau viền khung (checkRopes báo lỗi ngay khi dựng).
    *     fuses: dây đếm ngược { id: x } = KHÔNG cắt tay được, chỉ tự đứt khi người chơi đã cắt x dây thường (đếm từ đầu ván).
-   *     Dây thường chỉ cắt được khi "lộ": có ít nhất 1 phía không chạm cát (Sim.exposed).
+   *     Dây thường chỉ cắt được khi "lộ" (có ít nhất 1 phía không chạm cát, Sim.exposed) liên tục đủ CFG.EXPOSE_DELAY.
    *     boxes: 4 cột, đầu mảng = hộp ra trước. 'tim?' = ẩn màu tới khi lên đầu cột; 'than!14' = khóa tới khi 14 ốc đã rơi. Sức chứa KHÔNG khai ở đây: tính từ số hạt thật (Sim.buildBoxes) --- */
   LEVEL: LEVEL
 };
@@ -5031,6 +5032,8 @@ Sim.prototype.build = function () {
   for (i = 0; i < N; i++) if (this.cellP[i] >= 0) this.pCell[this.cellP[i]] = i;
   this.buildRopeRim();
   this.cover = new Uint8Array(N);                      // cache của sandCover()
+  this.openDelay = Math.round(c.EXPOSE_DELAY / c.DT);  // EXPOSE_DELAY đổi ra step
+  this.openSteps = new Uint16Array(this.ropes.length); // số step liên tục dây i đang lộ, chặn trần openDelay (updateOpen)
 
   this.buildSolver();
   this.buildBoxes();
@@ -5078,7 +5081,8 @@ Sim.prototype.buildRopeRim = function () {
     return Int16Array.from(rim);
   });
 };
-/* Ô lưới đang bị hạt ĐÃ RƠI nằm đè (cát chất đống vùi dây): hạt REST, hoặc ACTIVE gần đứng yên (still > 0; hạt đang bay qua không tính).
+/* Ô lưới đang bị hạt ĐÃ RỜI TRANH đè: hạt REST (nằm chất đống) và ACTIVE (kể cả đang bay: cát đang đổ lên dây cũng là đang vùi dây).
+ * Hạt đã lên băng / vào hộp không tính.
  * Hạt phủ mọi ô có tâm cách nó < 0.8 ô. Hạt còn PIC không ghi ở đây (xét thẳng qua cellP). Tính lười 1 lần mỗi stepNo. */
 Sim.prototype.sandCover = function () {
   var cover = this.cover;
@@ -5086,7 +5090,7 @@ Sim.prototype.sandCover = function () {
   this.coverStep = this.stepNo; cover.fill(0);
   var GW = this.GW, GH = this.GH, D = this.D, H = this.H, st = this.st;
   for (var i = 0; i < this.n; i++) {
-    if (!(st[i] === REST || (st[i] === ACTIVE && this.still[i] > 0))) continue;
+    if (st[i] !== ACTIVE && st[i] !== REST) continue;
     var u = this.x[i] / D - 0.5, v = (H - this.y[i]) / D - 0.5, u0 = Math.floor(u), v0 = Math.floor(v);
     for (var gy = v0; gy <= v0 + 1; gy++) for (var gx = u0; gx <= u0 + 1; gx++)
       if (gx >= 0 && gx < GW && gy >= 0 && gy < GH && (gx - u) * (gx - u) + (gy - v) * (gy - v) < 0.64) cover[gy * GW + gx] = 1;
@@ -5109,8 +5113,16 @@ Sim.prototype.exposed = function (i) {
   }
   return false;
 };
+/* Cuối mỗi step() (kể cả step không có hạt động): lộ thì đếm lên, bị vùi thì về 0 ngay. Chỉ step()/reset() ghi openSteps nên tất định,
+ * không phụ thuộc frame hay việc vẽ. */
+Sim.prototype.updateOpen = function () {
+  for (var i = 0; i < this.ropes.length; i++) {
+    if (!this.live[i] || this.ropes[i].fuse) continue;
+    this.openSteps[i] = this.exposed(i) ? Math.min(this.openDelay, this.openSteps[i] + 1) : 0;
+  }
+};
 /* Luật cắt tay, dùng bởi cut(), Game.strokeTo/drawRopes/drawHint, tools/bot_balance.js. Dây đếm ngược không bao giờ cắt tay được. */
-Sim.prototype.canCut = function (i) { return !!this.live[i] && !this.ropes[i].fuse && this.exposed(i); };
+Sim.prototype.canCut = function (i) { return !!this.live[i] && !this.ropes[i].fuse && this.openSteps[i] >= this.openDelay; };
 
 /* Hộp: mỗi màu chia ĐỀU số hạt thật của màu đó cho các hộp cùng màu -> tổng sức chứa = tổng số hạt, từng màu một. */
 Sim.prototype.buildBoxes = function () {
@@ -5305,6 +5317,7 @@ Sim.prototype.reset = function (seed) {
   this.solver.pool.killAll(); this.segThr.set(this.segThr0); this.guarded = 0;
   this.occRaw.fill(0); for (var i = 0; i < this.n; i++) this.setOcc(this.pCell[i], 1);
   this.maxAct = 0;
+  for (i = 0; i < this.ropes.length; i++) this.openSteps[i] = this.exposed(i) ? this.openDelay : 0;   // đầu ván: dây lộ sẵn cắt được ngay
 };
 Sim.prototype.rnd = function () {               // xorshift32: chạy lại được y hệt
   var s = this.seed; s ^= s << 13; s ^= s >>> 17; s ^= s << 5; this.seed = s >>> 0;
@@ -5508,7 +5521,7 @@ Sim.prototype.step = function () {
     st[i] = ACTIVE; this.still[i] = 0; this.lax[i] = 0; this.loose[i] = 0; m++;
   }
   this.nAct = m; if (m > this.maxAct) this.maxAct = m;
-  if (!m) { if (pend) this.quiet = 0; else this.quiet++; return; }
+  if (!m) { if (pend) this.quiet = 0; else this.quiet++; this.updateOpen(); return; }
   this.quiet = 0;
 
   /* 2. solver gốc của repo */
@@ -5541,6 +5554,7 @@ Sim.prototype.step = function () {
     } else if (this.still[i] > 0) this.still[i] = this.still[i] > 2 ? this.still[i] - 2 : 0;
     k++;
   }
+  this.updateOpen();
 };
 /* cát trong tranh/phễu đã nằm yên và băng không còn hạt nào sắp vào hộp */
 Sim.prototype.isSettled = function () { return this.quiet >= 20 && !this.closing && !this.beltMatch(); };
@@ -5625,7 +5639,6 @@ Game.prototype.newGame = function () {
   this.endAt = 0;
   this.maskData.set(this.maskInit); this.maskTex.needsUpdate = true;
   for (i = 0; i < this.ropeFx.length; i++) this.ropeFx[i] = { cut: false, vib: 0, vt: 0 };
-  this.canStamp = null;                                       // buộc drawRopes tính lại dây nào cắt được
   sim.screws.forEach(function (q) { self.resetMesh(self.screwMesh[q.id], q.px, q.py); });
   sim.frames.forEach(function (f) { var m = self.frameMesh[f.id]; self.resetMesh(m, m.home[0], m.home[1]); m.hit = 0; });
   this.fuses.forEach(function (f) { f.shown = -1; f.pop = 0; });
@@ -6289,8 +6302,6 @@ Game.prototype.drawStatic = function (dpr) {
 /* ---------- vẽ mỗi frame ---------- */
 Game.prototype.drawRopes = function (dt) {
   var R = this.ropeStrip, Z = this.fuseStrip, G = this.glowStrip, S, sim = this.sim, ropes = sim.ropes, half = CFG.ROPE_R * 1.95; R.begin(); Z.begin(); G.begin();
-  // canCut chỉ đổi khi sim bước hoặc có dây đứt: tính lại lúc đó, không phải mỗi frame
-  var stamp = sim.stepNo + ':' + sim.liveRopes, stale = stamp !== this.canStamp; this.canStamp = stamp;
   for (var i = 0; i < ropes.length; i++) {
     var r = ropes[i], f = this.ropeFx[i], k, pts; S = r.fuse ? Z : R;
     if (!f.cut) {
@@ -6299,8 +6310,7 @@ Game.prototype.drawRopes = function (dt) {
       for (k = 0; k < 11; k++) { var t = k / 10, w = f.vib * Math.sin(Math.PI * t) * Math.sin(f.vt * 55); pts.push({ x: r.a.px + (r.b.px - r.a.px) * t + nx * w, y: r.a.py + (r.b.py - r.a.py) * t + ny * w }); }
       S.add(pts, r.fuse ? half * 1.12 : half, 0, 1, r.fuse && this.sim.fuseLeft(r) <= 2 ? function () { return 2; } : null);
       // viền sáng: f.glow tiến về 1 (cắt được) / 0 trong 0.2s; frame đầu của ván thì đặt thẳng
-      if (stale) f.can = sim.canCut(i);
-      var want = f.can ? 1 : 0;
+      var want = sim.canCut(i) ? 1 : 0;
       f.glow = f.glow === undefined ? want : f.glow + Math.max(-dt / 0.2, Math.min(dt / 0.2, want - f.glow));
       if (f.glow > 0) G.add(pts, half * 2.3, 0, 1, function () { return f.glow; });
     } else if (f.age < 1.25) {
