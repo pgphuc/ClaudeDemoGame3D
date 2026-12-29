@@ -168,7 +168,7 @@ node "$SRC/tools/build_single.js" "$SRC" "$ROOT/<TenDemo>.html"
 ✅ **PASS khi:** `run.js` in `ready=true`; ảnh `out.png` đúng layout; `test_win.js` in
 `CODE_RESULT: {won:true,...}`; mở `<TenDemo>.html` (double-click) chơi được;
 `BUILD_HANDOFF.txt` ghi đúng dòng `GIAI ĐOẠN:`.
-❌ **Bẫy đường dẫn:** nếu `ERR_FILE_NOT_FOUND` → đang truyền `/c/Users/...`; phải là `C:/Users/...`.
+❌ **Bẫy đường dẫn:** `run.js` nhận cả `C:/...` lẫn `/c/...`; demo cũ còn `run.sh` riêng thì phải truyền `C:/Users/...` (nếu không: `ERR_FILE_NOT_FOUND`).
 
 ### Bước 6 — Agent D: fix bug & tinh chỉnh
 Giao cho 1 agent với role `agents/D_fix_debug.md`.

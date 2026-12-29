@@ -41,8 +41,8 @@
 - Mỗi vòng fix chỉ chạy test liên quan; full suite 1 lần trước khi bàn giao.
 
 ## CÁC BẪY ĐÃ BIẾT (đọc trước khi chạy)
-- Đường dẫn Git Bash: truyền cho `run.js`/`run.sh` đường dẫn kiểu Windows `C:/Users/...`,
-  KHÔNG phải `/c/Users/...` (nếu không Chrome báo ERR_FILE_NOT_FOUND).
+- Đường dẫn Git Bash: `run.js` nhận cả `C:/...` lẫn `/c/...`. Demo cũ còn `run.sh` riêng
+  thì phải truyền `C:/Users/...` (nếu không Chrome báo ERR_FILE_NOT_FOUND).
 - `run.js` mặc định dùng GPU và real time (không virtual time). Chỉ `SW=1` mới chạy
   software GL (swiftshader) → CHẬM; khi đó nếu nặng, đặt `window.__NOSHADOW=true` trước
   `start()` khi chụp.

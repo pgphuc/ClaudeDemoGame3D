@@ -1,0 +1,12 @@
+SUMMARY: Tăng tốc pipeline làm demo: runner test mới + quy trình graybox — run.js đã chạy thật trên bản copy của 4 demo (test_win cùng kết luận với runner cũ); quy trình graybox CHƯA thử trên demo thật; engine 2D CHƯA làm. Commit b87310e.
+
+Đã làm:
+- Đo log session cũ (Choose A Seat, Let It Drop, Fish Shop; 446 phút máy chạy): model 32%, agent sleep chờ 30%, Chrome 23%, bot/sim 12%. Let It Drop: khoảng 71% nằm ở các vòng đổi luật/level sau bản đầu.
+- engine_template/tools/run.js: CDP, 1 Chrome/lượt, GPU, --suite song song, random có seed; run.sh thành shim. TIMEOUT mặc định 100 s để nhỏ hơn giới hạn 120 s của lệnh Bash.
+- newgamedemo, README, C_build, D_fix_debug, BUILD_HANDOFF: graybox → user chốt luật → FULL; cấm sleep chờ; bot ~60 s mỗi lượt.
+- ENGINE_2D_PLAN.txt: kế hoạch, bắt đầu khi có demo 2D kế tiếp.
+
+Còn lại / lưu ý:
+- 4 demo cũ vẫn giữ run.sh riêng, chưa nâng cấp.
+- ArcheroDemo test_cam.js hỏng từ trước (không định nghĩa __runTest), chưa sửa.
+- node bị kill cưỡng bức thì Chrome có thể mồ côi; Ctrl+C thật chưa thử.
