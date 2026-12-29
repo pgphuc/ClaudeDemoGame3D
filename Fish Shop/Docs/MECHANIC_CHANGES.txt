@@ -1,0 +1,170 @@
+================================================================================
+ MECHANIC_CHANGES — THAY ĐỔI MECHANIC SO VỚI GỐC (Fish Jam Fever / Fish Sort)
+ Demo: Fish Shop (2D)          Ngày: 2026-12-28
+================================================================================
+Chỉ ghi phần KHÁC gốc. Agent C áp dụng: GỐC + DELTA = game demo.
+[U] = người dùng quyết định hoặc đã duyệt.
+[M] = mặc định do main agent chọn (người dùng còn đổi được).
+
+MỤC LỤC
+  A. Thêm mới ............... ADD-1 .. ADD-11
+  B. Sửa đổi ................ MOD-1 .. MOD-11
+  C. Bỏ đi .................. DEL-1 .. DEL-4
+  D. Ràng buộc kỹ thuật
+  E. Không được động tới
+  F. Đã làm rõ
+
+--------------------------------------------------------------------------------
+A. THÊM MỚI
+--------------------------------------------------------------------------------
+[ADD-1] [U] Chuỗi thức ăn, mỗi loài săn mồi chỉ ăn đúng một loài: cá mập ăn cá
+  mao tiên, cá mao tiên ăn cá hề. Cá đuôi gai xanh và cá nóc trung lập. Cá trong
+  bong bóng không bao giờ ăn nhau.
+  Lý do: tạo rủi ro khi chọn bong bóng. | Ưu tiên: cao
+
+[ADD-2] [U]/[M] Thứ tự xử lý sau mỗi lần chạm, theo lượt, không theo đồng hồ:
+  (1) [U] mọi cá đáp vào bể;
+  (2) [U] giao cá cho khách; [M] lặp đến khi không còn đơn đang chờ nào giao
+      được, kể cả đơn của khách vừa tới;
+  (3) [U] cá săn mồi còn trong bể đi ăn, mỗi con 1 mồi, ăn xong no và không
+      bao giờ ăn nữa; [M] cá mập ra tay trước cá mao tiên (cá mao tiên đã bị ăn
+      thì không ăn), chọn con mồi ở trong bể lâu nhất; con đói không có mồi thì
+      vẫn đói và ăn ở lượt sau.
+  Lý do: người chơi đoán trước được kết quả. | Ưu tiên: cao
+
+[ADD-3] [U] Cá bị ăn mất hẳn. Màn chơi có dư cá mồi. Ngay khi số cá còn lại
+  (bong bóng + bể) không đủ cho các đơn còn lại thì báo thua ngay, kèm lý do.
+  Lý do: không để người chơi chơi tiếp màn đã không thể thắng. | Ưu tiên: cao
+
+[ADD-4] [U] Dấu hiệu cảnh báo: bảng phấn trên tường ghi ai ăn ai (chỉ các cặp có
+  trong màn); cá săn mồi to hơn rõ rệt; cá mồi run khi trong bể có cá săn mồi
+  còn đói ăn được nó.
+  Lý do: người chơi hiểu luật mà không cần hướng dẫn. | Ưu tiên: cao
+
+[ADD-5] [U] 10 màn, độ khó tăng dần đều: màn 1 không có ăn thịt (rất dễ); màn 2
+  giới thiệu cá mao tiên; màn 3 giới thiệu cá mập (màn 2-3 dễ tha thứ); màn 4-10
+  trộn tất cả, từ 8 lên 15 khách. Đơn 3 con, 5 loài, bể 12 con ở mọi màn (MOD-11).
+  Lý do: dạy luật từng bước. | Ưu tiên: cao
+
+[ADD-6] [M] Luôn có 3 khách cùng lúc; hàng chờ mỗi màn cố định; hai khách cùng
+  muốn một loài thì khách bên trái được trước. Bộ đếm HUD: số khách đã phục vụ /
+  tổng.
+  Lý do: kết quả tất định, kiểm tra tự động được. | Ưu tiên: cao
+
+[ADD-7] [M] Khoá thao tác trong lúc một lần chạm đang được xử lý.
+  Lý do: giữ đúng thứ tự lượt. | Ưu tiên: cao
+
+[ADD-8] [M] Màn thắng có nút "Màn tiếp" (sau màn 10: "Chơi lại từ đầu"); màn thua có lý do thua và nút
+  "Chơi lại". Chữ trên giao diện là tiếng Việt.
+  Lý do: đủ vòng chơi cho demo. | Ưu tiên: vừa
+
+[ADD-9] [M] Nút booster hiện ở trạng thái khoá, không có chức năng.
+  Lý do: giữ bố cục giống game thật. | Ưu tiên: thấp
+
+[ADD-10] [U] Cá săn mồi đói và no phải khác hẳn nhau. Đói: fish_lion / fish_shark,
+  đi tuần nhanh. No (đã ăn 1 lần): *_full (bụng tròn, mắt nhắm), dùng cả trong bể,
+  lúc nhảy sang túi và trong túi; trôi chậm, thỉnh thoảng nhả bọt; ngay sau bữa
+  ăn bụng phình nảy một cái. Cá mồi không run vì cá đã no, cá no không có dấu
+  cảnh báo.
+  Lý do: nhìn là biết con nào còn nguy hiểm. | Ưu tiên: cao
+
+[ADD-11] [U] Hướng dẫn khi cá săn mồi xuất hiện lần đầu: vào màn 2 (cá mao tiên ăn
+  cá hề) và màn 3 (cá mập ăn cá mao tiên, kèm chuỗi mập > mao tiên > hề) hiện hộp
+  thoại "Cẩn thận!" có hoạt cảnh lặp, nút "Đã hiểu"; game tạm dừng. Hiện ở mỗi
+  lần vào mới, không hiện khi chơi lại màn. Chạm bảng phấn (màn có cá săn mồi)
+  để xem lại.
+  Lý do: người chơi phải biết luật trước khi bị phạt. | Ưu tiên: cao
+
+--------------------------------------------------------------------------------
+B. SỬA ĐỔI
+--------------------------------------------------------------------------------
+[MOD-1] [U] Gốc: giao diện Fish Jam Fever -> Demo: tiệm bán cá; khách đứng sau
+  quầy ở trên cùng, bể cá ở dưới khách, bong bóng ở dưới bể. Màn dọc 1080x1920.
+  Lý do: chủ đề mới. | Ưu tiên: cao
+
+[MOD-2] [U] Gốc: các bể nhỏ theo đơn + khay chờ 5 ô -> Demo: MỘT bể lớn thay cho
+  cả hai.
+  Lý do: chỗ chứa chung là nơi cá ăn nhau. | Ưu tiên: cao
+
+[MOD-3] [U] Gốc: cá khớp đơn vào bể nhỏ, cá khác vào khay chờ -> Demo: chạm bong
+  bóng thì bong bóng vỡ và TẤT CẢ cá trong đó nhảy lên bể lớn, có đơn hay không.
+  Lý do: hệ quả của MOD-2. | Ưu tiên: cao
+
+[MOD-4] [U]/[M] Gốc: khay chờ đầy thì thua -> Demo: bể chứa khoảng 12 cá ([U],
+  chỉnh được), tràn thì thua. [M] Chỉ xét tràn sau khi giao cá và ăn thịt của
+  lượt chạm đó đã xong: còn HƠN 12 con thì thua.
+  Lý do: cá rời bể trong cùng lượt không tính là tràn. | Ưu tiên: cao
+
+[MOD-5] [U] Gốc: đủ 3 cá cùng loài thì bể nhỏ hoàn thành -> Demo: trong bể đủ cá
+  cho một khách (3 con cùng loài) thì 3 con nhảy vào túi của khách, khách xách đi,
+  khách mới tới.
+  Lý do: chủ đề tiệm cá. | Ưu tiên: cao
+
+[MOD-6] [U] Gốc: đơn hàng theo loài cá, không có loài săn mồi -> Demo: khách đặt
+  cả loài săn mồi.
+  Lý do: để cá săn mồi có giá trị, không chỉ là mối nguy. | Ưu tiên: cao
+
+[MOD-7] [M] Gốc: điều kiện thắng của game gốc -> Demo: thắng khi mọi khách trong
+  hàng chờ được phục vụ; cá thừa không tính.
+  Lý do: màn có dư cá mồi. | Ưu tiên: cao
+
+[MOD-8] [U] Gốc: đồ hoạ game gốc -> Demo: game 2D, hình SVG tự vẽ xuất ra PNG,
+  đặt trong thư mục dự án "Fish Shop".
+  Lý do: người dùng chọn. | Ưu tiên: cao
+
+[MOD-9] [U] Gốc: bong bóng rơi từ trên xuống, xếp đống ở đáy -> Demo: bong bóng NỔI
+  LÊN từ dưới mép màn, xếp sát trần ngay dưới bể (y≈935); vỡ một bóng thì bóng
+  bên dưới nổi lên lấp chỗ. Bóng không đủ chỗ chờ dưới mép màn. Bóng không bao
+  giờ đè lên bể/quầy; đi qua sau 3 nút booster; bóng có tâm bị che không chạm
+  được và không bao giờ là nước đi duy nhất.
+  Lý do: người dùng yêu cầu sau khi chơi thử. | Ưu tiên: cao
+
+[MOD-10] [U] Cá săn mồi không bao giờ chung bong bóng với loài nó ăn (không bóng nào
+  có mập + mao tiên, hoặc mao tiên + hề; mập + hề thì được). Ăn thịt chỉ xảy ra
+  khi người chơi đưa hai loài vào bể bằng những lần chạm khác nhau.
+  Lý do: người dùng yêu cầu; rủi ro phải do người chơi gây ra. | Ưu tiên: cao
+
+[MOD-11] [U] 3 màn -> 10 màn (xem ADD-5).
+
+--------------------------------------------------------------------------------
+C. BỎ ĐI
+--------------------------------------------------------------------------------
+[DEL-1] [U] Khay chờ 5 ô. Lý do: bể lớn thay thế (MOD-2).
+[DEL-2] [U] Các bể nhỏ theo đơn ở trên cùng. Lý do: bể lớn thay thế (MOD-2).
+[DEL-3] [M] Xu, quảng cáo, màn hình chính. Lý do: ngoài phạm vi demo.
+[DEL-4] [M] Chức năng booster (nút vẫn hiện, xem ADD-9). Lý do: ngoài phạm vi.
+
+--------------------------------------------------------------------------------
+D. RÀNG BUỘC KỸ THUẬT BẮT BUỘC (thay cho ràng buộc 3D trong template, vì người
+   dùng đã duyệt demo 2D)
+--------------------------------------------------------------------------------
+- Chỉ dùng PNG khai báo trong Assets/asset_map.json, được embed_fbx.js của
+  pipeline nhúng vào window.FBX_TEX; thiếu ảnh thì vẽ hình đơn giản thay thế.
+- Canvas 2D. Không cần three.js hay FBX.
+- Không dùng Python. Không tải tài nguyên qua mạng.
+- Sản phẩm cuối: 1 file .html self-contained, mở bằng double-click.
+- Luật chơi là module thuần, tách khỏi phần vẽ, chạy được bằng Node để tự động
+  kiểm tra màn chơi có giải được không.
+- Hỗ trợ cả chuột và cảm ứng.
+
+--------------------------------------------------------------------------------
+E. KHÔNG ĐƯỢC ĐỘNG TỚI (giữ nguyên như gốc)
+--------------------------------------------------------------------------------
+- Cảm giác "đã tay" khi bong bóng vỡ.
+- Cảm giác cá nhảy.
+- Cảm giác bong bóng trôi êm vào chỗ trống (nay là nổi lên, MOD-9).
+
+--------------------------------------------------------------------------------
+F. ĐÃ LÀM RÕ (mặc định do main agent chốt)
+--------------------------------------------------------------------------------
+[CLR-1] [M] Phục vụ xong khách cuối là THẮNG ngay, không xét tràn bể.
+[CLR-2] [M] Vừa tràn vừa thiếu cá thì hiện lý do tràn bể.
+[CLR-3] [M] "Đơn còn lại" tính cả khách chưa xuất hiện trong hàng chờ, theo từng loài.
+[CLR-4] [M] Mọi đơn đều đúng 3 con của một loài.
+[CLR-5] [M] Mỗi màn phải có lời giải, được kiểm tra tự động (cả khi chỉ chạm bóng
+  đang thấy). Loài mồi phải dư so với đơn ít nhất 3 con: cá hề ở màn 2-9, cá mao
+  tiên ở màn 3-9; riêng màn 10 nới còn ít nhất 2 con để giữ độ khó.
+[CLR-6] [M] Cá săn mồi đã no dùng hình riêng (fish_lion_full, fish_shark_full).
+[CLR-7] [M] Nút "Chơi lại" trong menu bánh răng cũng tính là chơi lại (không hiện
+  hướng dẫn); chọn màn trong menu và "Màn tiếp" là vào mới.
+================================================================================

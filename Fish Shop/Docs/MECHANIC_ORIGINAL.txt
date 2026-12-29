@@ -1,0 +1,148 @@
+================================================================================
+ MECHANIC_ORIGINAL — MÔ TẢ CƠ CHẾ GAME GỐC (do Agent A sinh ra)
+ Nguồn: "Fish Jam Fever" — V2 = 7c2f9eab….mp4 (tutorial, màn 1-3; frames_v2),
+        V1 = 1f32e78e….mp4 (màn 8, thua; frames_v1)
+ Ngày: 2026-12-28
+================================================================================
+MỤC LỤC
+  1. Thể loại & mục tiêu
+  2. Thành phần màn hình
+  3. Vòng lặp chơi chính
+  4. Quy tắc chi tiết (tap, bóng, khay, đơn hàng, timing)
+  5. Thông số ước lượng
+  6. Game feel (juice)
+  7. Điểm cần xác nhận
+Ký hiệu: "V2 10.1" = giây 10,1 của video V2. Timing đo ở 10-20 fps, sai số ±0,1 s.
+
+--------------------------------------------------------------------------------
+1. THỂ LOẠI & MỤC TIÊU
+--------------------------------------------------------------------------------
+- Thể loại: puzzle chạm-gom-đơn 2D (cá trong bong bóng -> bể theo đơn, có khay chờ).
+- WIN: đưa hết cá của màn vào bể (bộ đếm "Cá x/N" đạt N).
+- THUA: khay chờ đầy 5/5 (V1 42.9 con thứ 5 vào khay, 44.4 popup "Sắp xong rồi!").
+- Không có đồng hồ, không giới hạn số lượt chạm.
+
+--------------------------------------------------------------------------------
+2. THÀNH PHẦN MÀN HÌNH (art 2D riêng; không có FBX / asset_map)
+--------------------------------------------------------------------------------
+Tọa độ theo khung dọc 640x1419 (V2 frame 043):
+- HUD trên: nhãn "Màn N" (trái), xu (phải).
+- Kệ bể y≈160-290: 4 ô bể ~130 px; 2 ô mở, 2 ô khóa dấu "+". art 2D riêng.
+- Huy hiệu đơn y≈350: tròn, dưới mỗi bể mở; hình loài + "k/3" (dấu tick xanh khi đủ).
+- Bộ đếm "Cá k/N" (trái, y≈460) + khay chờ 5 ô kính (x≈147-500, y≈435-495).
+- Vùng bóng y≈620-1240: bóng tròn trong suốt chứa cá; nền đáy biển, có đá.
+- Đáy: 3 nút booster khóa + nút cài đặt (không cần cho demo).
+
+--------------------------------------------------------------------------------
+3. VÒNG LẶP CHƠI CHÍNH
+--------------------------------------------------------------------------------
+B1) Đầu màn: bóng rơi từ trên xuống, xếp đống ở đáy trong ~2,5-3 s (V2 30.0-32.5).
+B2) Người chơi CHẠM 1 CON CÁ. Con đó (chỉ con đó) rời bóng.
+B3) Trùng loài với 1 đơn còn chỗ -> bay vào bể; không trùng -> bay vào khay chờ.
+B4) Bóng hết cá -> nổ ngay; bóng phía trên chìm xuống lấp chỗ.
+B5) Bể đủ 3/3 -> bể biến mất, bể + đơn mới hiện ra; cá trùng loài trong khay tự bay vào.
+B6) Đủ N cá -> WIN. Khay đầy 5 -> THUA.
+
+--------------------------------------------------------------------------------
+4. QUY TẮC CHI TIẾT
+--------------------------------------------------------------------------------
+4.1 Chạm
+- 1 chạm = đúng 1 con cá, KHÔNG phải cả bóng, không tự kéo cá cùng loài.
+  Bằng chứng: V2 10.1 / 11.3 / 11.9 ba cá xanh cùng bóng đi qua 3 lần chạm;
+  V2 17.70 / 17.90 / 18.05 ba cá vàng, mỗi con có viền trắng riêng rồi mới bay.
+- Cá còn lại ở nguyên trong bóng; bóng KHÔNG co lại.
+- Cá không trùng đơn vẫn chạm được (đi vào khay). Cá nào đang thấy đều chạm được.
+- Không khóa input khi cá đang bay / bóng đang rơi / bể đang đổi; chạm liên tiếp
+  cách ~0,15 s vẫn nhận, nhiều cá bay cùng lúc.
+
+4.2 Bong bóng
+- Nổ khi con cá CUỐI rời bóng, không trễ (V2 12.0, 18.2). Không đập vỡ bóng còn cá.
+- Trọng lực hướng XUỐNG (bóng chìm), xếp đống, chạm nhau, chồng mép nhẹ.
+- Sau nổ: chỉ các bóng mất chỗ tựa dịch xuống / lăn ngang vào khe, kiểu trong nước:
+  tăng tốc nhẹ, giảm tốc êm, không nảy. Đỉnh tốc ≈0,7 bề rộng màn hình/s (V2 69.3-69.9).
+- Không thấy bóng méo (squash); luôn tròn. Cá trong bóng đi theo bóng.
+- Có bóng ẨN phía trên: đống bóng kéo dài sau kệ/HUD và trôi xuống dần
+  (V1 màn 8, 39.9-40.3 bóng băng thứ hai xuất hiện từ mép trên).
+- Bóng băng (chỉ màn 8): quả cầu có số 3->2->1. Số giảm đúng lúc một bóng CHẠM NÓ
+  nổ (V1 33.9, 42.6) (suy đoán: luật = mỗi bóng kề nổ thì -1). Cá bên trong bị khóa.
+
+4.3 Khay chờ (5 ô)
+- Cá lấp từ trái sang phải theo thứ tự tới, không nhóm theo loài (V1 38.5-42.9).
+- Khi đơn mới trùng loài hiện ra, cá trong khay TỰ bay vào bể, gần như đồng thời,
+  ~0,1 s sau khi đơn hiện (V2 22.0-22.3).
+- Bể đã nhận đủ 3 (tính cả cá đang bay) thì cá cùng loài chạm thêm vào khay
+  (V2 19.4-19.9: 2 cá đỏ vào khay trong lúc bể đỏ đang hoàn thành).
+- Dồn ô sau khi có cá rời khay: không quan sát rõ (suy đoán: dồn trái).
+- Cảnh báo: khi con thứ 4 vào khay, cả màn hình nháy viền đỏ ~0,4 s (V1 39.2-39.5),
+  sau đó ô trống cuối đỏ nhấp nháy.
+- Thua: con thứ 5 nằm vào khay (V1 42.9) -> khay đỏ, ~1,5 s sau popup (44.4).
+  Trong 1,5 s đó không thấy thao tác nào. Popup: % hoàn thành (22%, 25/114),
+  "Khay chờ của bạn đã đầy!", nút xem quảng cáo / 900 xu để chơi tiếp.
+
+4.4 Đơn hàng
+- 2 đơn cùng lúc (2 ô "+" mở bằng tiền/quảng cáo (suy đoán)). Mỗi đơn 3 con, 1 loài.
+- Đơn xong -> đơn mới hiện NGAY tại đúng ô đó; đơn kia không đổi.
+- Hai đơn đang hiện luôn khác loài trong video (suy đoán: luật).
+- Thứ tự loài: có vẻ soạn theo màn / theo cá đang với tới được (suy đoán).
+- Số đơn = N/3 (màn 1: 6, màn 2: 11, màn 3: 21, màn 8: 38). Hết đơn thì ô đó trống/biến mất.
+
+4.5 Timing (s)
+- Chạm -> viền trắng trên cá, rời bóng: ~0,05-0,1.
+- Bay vào bể: 0,5-0,6 (V2 10.1->10.6; V1 13.3->13.8). Huy hiệu k/3 đổi lúc cá chạm
+  nước; bộ đếm "Cá" tăng sau thêm ~0,3.
+- Bay vào khay: ~0,4-0,5 (V1 38.x).
+- Giữa các cá liên tiếp: không có hàng đợi, bằng nhịp chạm của người chơi.
+- Đường bay vào bể: từ bóng phóng lên gần thẳng (cong nhẹ), đầu cá quay theo hướng
+  bay, kéo vệt bọt khí; VƯỢT lên trên bể rồi chúc xuống lao vào nước, có tóe nước.
+  Easing: nhanh lúc đầu, chậm lại ở đỉnh, rơi nhanh vào bể (ease-out rồi ease-in).
+- Đường bay vào khay: đi thẳng/cong nhẹ tới ô, thu nhỏ thành icon (không tóe nước).
+- Nổ bóng: vòng sáng nở to rồi tan 0,4-0,6 (V2 12.0-12.5).
+- Bóng ổn định sau nổ: bắt đầu ~0,1 sau nổ, đứng yên sau 0,7-1,0 (V2 69.0-69.9).
+- Đổi bể (từ lúc cá thứ 3 vào): tick xanh giữ ~0,3 -> bể co lại 0,1 -> nổ sao 0,1
+  -> bóng nước hiện đơn mới 0,1 -> bể mới đầy đủ 0,2-0,3. Tổng ≈0,9 (V1 22.2-23.0,
+  34.1-35.0; V2 19.8-20.6). Đơn mới đã nhận cá ngay khi huy hiệu hiện.
+- Thắng: bể cuối xong (V2 ~22.5) -> chuyển cảnh logo + bọt 23.5-25.6 -> "WELL DONE!"
+  25.8 (tổng ≈3 s).
+
+--------------------------------------------------------------------------------
+5. THÔNG SỐ ƯỚC LƯỢNG
+--------------------------------------------------------------------------------
+Màn | N cá | Số loài | Cá/bóng | Số bóng
+ 1  |  18  |   3     |  3-5    | 5 (thấy hết)
+ 2  |  33  |  ~8     |  3-4    | ~10-11 (gần như thấy hết)
+ 3  |  63  | ~10-12  |  1-3    | >15, có bóng ẩn phía trên
+ 8  | 114  | ~12     |  1-4    | >20, nhiều bóng ẩn + 2 bóng băng
+- Đường kính bóng: 0,25-0,34 bề rộng màn (≈160-215 px / 640), nhiều cỡ; cỡ không
+  nhất thiết theo số cá (màn 3 có bóng to chỉ 1 cá).
+- Cá: dài ≈0,14 bề rộng màn (≈90x60 px), không co theo bóng.
+- Active cùng lúc: 2 bể; khay 5; 3 cá/đơn.
+- Đã xem: V2 114 frame (113 s), V1 50 frame (50 s) + các burst 10-20 fps.
+
+--------------------------------------------------------------------------------
+6. GAME FEEL (JUICE)
+--------------------------------------------------------------------------------
+- Idle: cá quẫy nhẹ / nhấp nhô vài px, lệch pha; bóng đứng yên, có viền bóng sáng.
+- Chạm: viền trắng quanh cá, chấm sáng + vòng tròn nhỏ tại chỗ cá vừa rời (~0,2 s).
+- Bay: vệt bọt khí li ti. Vào bể: tóe nước, cá bơi trong bể, mặt nước dao động.
+- Nổ bóng: vòng sáng xanh-trắng nở ra + bọt nhỏ bay, tan dần. Đây là squash chính;
+  không thấy squash/stretch trên bóng.
+- Đủ đơn: tick xanh, bể lóe sáng, co lại, nổ sao; bể mới hiện từ một bong bóng.
+- KHÔNG thấy chữ khen ("Great"...) hay combo trong lúc chơi.
+- Cảnh báo/thua: viền đỏ toàn màn, ô khay đỏ nhấp nháy.
+- WIN: logo hiện từng chữ, màn bọt khí; "WELL DONE!" hiện từng chữ, vỏ sò + xu rơi
+  xuống (+20), thanh mở khóa k/4, nút "Nhận" (từ màn 2 thêm "Nhận x2").
+- THUA / thoát màn: popup "Thua Màn!", tim vỡ -1, nút "Thử Lại".
+- Tutorial: cá vàng dẫn đường + khung thoại + bàn tay chỉ, nền tối đi
+  ("Chạm vào cá.", "Thu thập 3 con cá cùng loại ở các bóng khác nhau!").
+
+--------------------------------------------------------------------------------
+7. ĐIỂM KHÔNG CHẮC / CẦN NGƯỜI XÁC NHẬN
+--------------------------------------------------------------------------------
+- Demo có cần bóng băng đếm số (cơ chế của màn 8) không?
+- Demo làm quy mô màn nào (đề xuất: ~33-63 cá, có bóng ẩn phía trên)?
+- 2 ô bể "+" và nút booster: bỏ hay để trang trí?
+- Con thứ 5 vào khay mà đúng lúc bể mới trùng loài sắp hiện: có được cứu không?
+  Không quan sát được (đề xuất: xét thua sau khi mọi cá đang bay / bể đang đổi xong).
+- Luật chọn loài cho đơn kế tiếp (đề xuất: soạn sẵn theo màn, ưu tiên loài đang thấy).
+- Luật bóng băng và dồn khay: đang là (suy đoán).
+================================================================================
