@@ -1,0 +1,127 @@
+================================================================================
+ MECHANIC_CHANGES — THAY ĐỔI MECHANIC SO VỚI GỐC "Let it drop" (Agent B)
+ Ngày: 2026-12-26
+================================================================================
+MỤC LỤC
+  A. Thêm mới
+  B. Sửa đổi
+  C. Bỏ đi
+  D. Ràng buộc kỹ thuật bắt buộc
+  E. Không được động tới
+  F. Đã chốt (thắng mọi mục khác nếu mâu thuẫn)
+  G. Vòng 2 (thắng mục F nếu mâu thuẫn)
+  H. Vòng 3 (thắng mục G nếu mâu thuẫn)
+--------------------------------------------------------------------------------
+Agent C áp dụng: MECHANIC_ORIGINAL.txt + DELTA = game demo.
+
+--------------------------------------------------------------------------------
+A. THÊM MỚI (không có trong game gốc)
+--------------------------------------------------------------------------------
+[ADD-1] Mô phỏng cát: hạt cát rơi, trượt, dồn đống theo cách mô phỏng của repo
+        SandScratch_Playable (PBD, fixed-step 30Hz, tách khỏi render).
+        | Lý do: user thay "bi" to bằng cát | Ưu tiên: cao
+[ADD-2] Dựng level cát theo cách của repo: bake tranh Assets/LV_224.png thành
+        lưới colorId (mỗi pixel đục = 1 ô cát, mỗi màu = 1 colorId), lượng tử về
+        ít màu, loại màu răng cưa ở viền. Tranh giữ tỉ lệ 2:3, không méo.
+        | Lý do: user chỉ định cách dựng level và tranh | Ưu tiên: cao
+
+--------------------------------------------------------------------------------
+B. SỬA ĐỔI (có ở gốc nhưng làm khác đi)
+--------------------------------------------------------------------------------
+[MOD-1] Gốc: "bi" to -> Demo: cát hạt nhỏ; không còn viên bi to nào.
+        Cần [ADD-1], [ADD-2]. | Ưu tiên: cao
+[MOD-2] Gốc: "nút" -> Demo: ốc vít ghim. Ốc vít đứng yên, là điểm neo dây;
+        người chơi chạm/vuốt lên ốc vít không có tác dụng gì (không tháo, không
+        xoay, không kéo). | Ưu tiên: cao
+[MOD-3] Dây thừng: nối giữa các ốc vít; người chơi VUỐT ngang qua dây để cắt.
+        Đây là thao tác duy nhất tác động lên level (thay mọi thao tác khác của
+        gốc nếu có). | Ưu tiên: cao
+[MOD-4] Gốc: hình/level của video -> Demo: level dùng tranh LV_224.png.
+        | Lý do: user chỉ định tranh | Ưu tiên: cao
+
+--------------------------------------------------------------------------------
+C. BỎ ĐI (có ở gốc, demo không làm)
+--------------------------------------------------------------------------------
+[DEL-1] Màn hình Home / menu. Mở file là vào thẳng gameplay. | Lý do: user yêu cầu
+[DEL-2] Booster (cả nút bấm, số lượng, hiệu ứng). | Lý do: user yêu cầu
+[DEL-3] Mọi thứ ngoài gameplay (shop, tiền tệ, quảng cáo, meta...) nếu gốc có.
+        | Lý do: "chỉ mô phỏng gameplay"
+
+--------------------------------------------------------------------------------
+D. RÀNG BUỘC KỸ THUẬT BẮT BUỘC (Agent C phải tuân)
+--------------------------------------------------------------------------------
+- Dùng ĐÚNG asset khai báo trong Assets/asset_map.json, KHÔNG tự vẽ thay
+  (thiếu file -> primitive fallback). Hiện asset_map.json RỖNG, không có FBX.
+- KHÔNG convert GLB, KHÔNG dùng Python; FBXLoader nạp trực tiếp trong browser.
+- three.js r136 bản GLOBAL (không ES module) để đóng gói 1 file HTML.
+- Sản phẩm cuối: 1 file .html self-contained, mở bằng double-click.
+- Tranh: Assets/LV_224.png, 800x1200 px (2:3), minh họa phẳng người đội mũ rộng
+  vành đeo kính râm. Màu chính (xấp xỉ): #F7F7F7 (trắng ngà), #281535 (tím than),
+  #5F2F7F (tím), #F5AF78 (da cam nhạt), #C5282B (đỏ).
+- Repo tham chiếu: https://github.com/pgphuc/SandScratch_Playable
+  (Cocos Creator 3.8.8 / TypeScript; bake PNG 200x200 thành lưới colorId).
+  Tóm tắt kỹ thuật: Docs/SAND_SIM_SPEC.txt.
+- KHÔNG dùng Cocos runtime; port sim cát sang JavaScript thuần chạy trong engine
+  template (three.js r136 global).
+
+--------------------------------------------------------------------------------
+E. KHÔNG ĐƯỢC ĐỘNG TỚI (giữ nguyên như gốc)
+--------------------------------------------------------------------------------
+- Mọi phần gameplay không nêu ở A/B/C: luật chơi, điều kiện thắng/thua, trình tự
+  diễn biến của level, bố cục màn chơi, vật cản/đích hứng (nếu có) — lấy theo
+  MECHANIC_ORIGINAL.txt và video Refs/gameplay_letitdrop.mp4.
+- Level chơi được từ đầu đến cuối như video.
+
+--------------------------------------------------------------------------------
+F. ĐÃ CHỐT (2026-12-26) — thắng mọi mục khác và MECHANIC_ORIGINAL nếu mâu thuẫn
+--------------------------------------------------------------------------------
+USER CHỐT:
+[Q-1] "Nút" = nút áo trong video -> ốc vít tĩnh. Khay 7 ô, ghép 3, nút chồng lớp,
+      5 màu nút: BỎ (không còn đầu vào).
+[Q-2] Tranh LV_224 PHỦ KÍN khung chơi. Ốc và dây đan ngay trên tranh, mỗi dây giữ
+      phần cát phía trên nó; cắt dây thì mảng cát ở đó sập.
+[Q-5] Cắt được MỌI dây (bỏ luật "bi phải chạm trước"), nhưng GIỚI HẠN SỐ MOVE.
+[Q-6] Hứng bằng ống % ở đáy như video, mọi màu vào chung. Đủ % là thắng.
+MẶC ĐỊNH (user chưa nói, chỉnh được bằng CFG):
+[Q-3] Màu trắng #F7F7F7 cũng là cát.
+[Q-4] Lưới cát theo tỉ lệ 2:3, không crop, không méo.
+[Q-7] 1 move = 1 nét vuốt cắt được ít nhất 1 dây (vuốt trượt không tính). Nét có
+      giới hạn chiều dài để không vẽ ngoằn ngoèo cắt cả màn bằng 1 move.
+[Q-8] Hết move, cát đã lắng mà chưa đủ % -> THUA, có nút chơi lại.
+[Q-9] Đơn vị bị cắt = đoạn dây giữa 2 ốc kề nhau.
+
+--------------------------------------------------------------------------------
+G. VÒNG 2 (2026-12-26) — user chốt, thắng mục F nếu mâu thuẫn
+--------------------------------------------------------------------------------
+[MOD-5] 1 nét vuốt chỉ cắt đúng 1 dây: dây đầu tiên trên đường vuốt.
+[DEL-4] BỎ giới hạn số nét vuốt (thay [Q-5], [Q-7], [Q-8]).
+[MOD-6] Dây và ốc bố trí theo đường nét tranh, chia tranh thành các ngăn gần 1 màu;
+        cắt dây đáy ngăn nào thì màu ngăn đó chảy.
+[MOD-7] Ống % -> HỘP theo màu (thay [Q-6]), theo repo SandScratch: phễu -> băng
+        chuyền chạy vòng -> 4 cột hộp xếp hàng. Chỉ hộp đầu cột nhận cát, chỉ hút
+        đúng màu; đầy thì đóng nắp, rời sân, hộp sau dồn lên. Cát chưa có hộp đúng
+        màu chạy vòng trên băng. 5 màu hộp riêng: trắng, tím than, tím, da cam, đỏ.
+        Tổng sức chứa mỗi màu = ĐÚNG số hạt màu đó trong tranh (vừa đủ, không dư,
+        không thiếu); cắt hết dây thì mọi hạt phải rơi hết, không đọng lại đâu.
+        THẮNG: đầy mọi hộp. THUA: băng chuyền đầy mà không hộp nào nhận được cát.
+[ADD-3] Ốc KHÔNG giữ cát, không va chạm với cát (chỉ dây, khung và thành mới giữ cát).
+        Ốc mất hết dây nối thì rơi, mờ dần rồi biến mất.
+[ADD-4] Khung cố định: viền kín, cứng, phủ quanh 1 vùng tranh, không cắt được, ghim
+        bởi >= 3 ốc. Các ốc ghim mất hết thì khung rơi và mờ dần như ốc, cát bên
+        trong được thả. Dự kiến 2 khung: cặp kính (3 ốc), khuôn mặt (4 ốc).
+
+--------------------------------------------------------------------------------
+H. VÒNG 3 (2026-12-28) — thắng mục G nếu mâu thuẫn
+--------------------------------------------------------------------------------
+USER CHỐT:
+[MOD-8] Ốc ghim khung không nối dây với nhau, chỉ nối với ốc không ghim khung.
+        Không dây nào bị khuất sau khung.
+[MOD-9] Giảm số dây và số ốc còn 80%: 77 -> khoảng 62 dây, 48 -> khoảng 38 ốc.
+[ADD-5] Hộp ẩn màu: trong hàng đợi hiện "?", lên đầu cột mới lộ màu.
+[ADD-6] Dây đếm ngược: hiện số x, tự đứt sau x lần cắt dây.
+[ADD-7] Hộp bị đóng: không nhận cát cho tới khi đủ x ốc vít đã rơi thì mở.
+MẶC ĐỊNH (user chưa nói, chỉnh được bằng CFG/level):
+- [ADD-6] đếm từ đầu ván, mỗi dây người chơi cắt thì giảm 1; dây tự đứt không tính là
+  1 lần cắt. Vẫn vuốt đứt sớm được.
+- [ADD-7] đếm tổng số ốc đã rơi từ đầu ván, mọi ốc đều tính (kể cả ốc ghim khung).
+================================================================================

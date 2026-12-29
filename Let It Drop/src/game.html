@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Let It Drop</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;background:#130f33;overflow:hidden;overscroll-behavior:none;
+    font-family:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:#fff;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;}
+  #stage{--u:1px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#2a2466;overflow:hidden;box-shadow:0 0 calc(40*var(--u)) rgba(0,0,0,.6);}
+  #cv{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;}
+  .hud{position:absolute;left:0;top:0;right:0;height:calc(58*var(--u));padding:0 calc(20*var(--u));display:flex;align-items:center;gap:calc(10*var(--u));pointer-events:none;box-sizing:border-box;}
+  .pill{height:calc(40*var(--u));padding:0 calc(16*var(--u));border-radius:calc(13*var(--u));background:#24205E;box-shadow:inset 0 calc(-3*var(--u)) 0 rgba(0,0,0,.25),inset 0 0 0 calc(1.5*var(--u)) rgba(150,140,230,.35);
+    display:flex;align-items:center;gap:calc(9*var(--u));font-weight:700;font-size:calc(18*var(--u));white-space:nowrap;}
+  #boxBox{margin-left:auto;}
+  #boxBox svg{width:calc(24*var(--u));height:calc(24*var(--u));}
+  #boxBox b{font-size:calc(23*var(--u));font-variant-numeric:tabular-nums;color:#FFE3A0;}
+  #boxBox.pop{animation:pop .3s ease-out;}
+  @keyframes pop{35%{transform:scale(1.15);}}
+  #btnRestart{pointer-events:auto;cursor:pointer;border:0;color:#fff;width:calc(44*var(--u));height:calc(40*var(--u));padding:0;justify-content:center;}
+  #btnRestart svg{width:calc(22*var(--u));height:calc(22*var(--u));}
+  #btnRestart:active{filter:brightness(1.3);}
+  #btnRestart:focus-visible,.btn:focus-visible{outline:calc(3*var(--u)) solid #FFE3A0;outline-offset:2px;}
+  #beltWrap{position:absolute;border-radius:99px;overflow:hidden;background:#16123f;pointer-events:none;}
+  #beltBar{width:100%;height:100%;transform-origin:0 50%;transform:scaleX(0);background:#4f8fe0;}
+  #beltBar.hot{background:#e08a1e;} #beltBar.full{background:#d8323a;}
+  #beltTxt{position:absolute;transform:translate(-50%,-52%);font-weight:800;font-size:calc(12.5*var(--u));white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none;
+    text-shadow:0 0 calc(3*var(--u)) #120a35,0 0 calc(3*var(--u)) #120a35,0 0 calc(6*var(--u)) #120a35;}
+  #beltTxt.hot{animation:blink .6s infinite alternate;}
+  @keyframes blink{to{color:#ffd08a;}}
+  #tip{position:absolute;left:50%;transform:translate(-50%,-50%);max-width:94%;box-sizing:border-box;padding:calc(7*var(--u)) calc(16*var(--u));border-radius:calc(14*var(--u));background:rgba(28,20,78,.92);
+    box-shadow:0 0 0 calc(1.5*var(--u)) rgba(190,180,255,.5);text-align:center;font-size:calc(15*var(--u));font-weight:700;color:#fff;pointer-events:none;white-space:nowrap;opacity:0;}
+  #tip.on{opacity:1;} #tip.hot{background:rgba(160,36,42,.95);box-shadow:0 0 0 calc(1.5*var(--u)) #ffc0a0;}
+  #hand{position:absolute;left:0;top:0;width:calc(58*var(--u));height:calc(58*var(--u));margin:calc(-6*var(--u)) 0 0 calc(-20*var(--u));pointer-events:none;filter:drop-shadow(0 calc(3*var(--u)) calc(4*var(--u)) rgba(0,0,0,.55));display:none;}
+  .ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(16,10,48,.62);opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s;}
+  .ov.show{opacity:1;visibility:visible;}
+  .card{width:calc(370*var(--u));padding:calc(30*var(--u)) calc(26*var(--u)) calc(28*var(--u));box-sizing:border-box;border-radius:calc(24*var(--u));background:#342E75;text-align:center;
+    box-shadow:0 calc(14*var(--u)) calc(40*var(--u)) rgba(0,0,0,.5),inset 0 0 0 calc(3*var(--u)) #D3A953;transform:scale(.9);transition:transform .3s cubic-bezier(.2,1.5,.4,1);}
+  .ov.show .card{transform:none;}
+  #endTitle{font-size:calc(34*var(--u));font-weight:800;line-height:1.2;color:#FFE27A;}
+  .lose #endTitle{color:#fff;}
+  #endSub{margin:calc(10*var(--u)) 0 calc(24*var(--u));font-size:calc(17*var(--u));line-height:1.45;color:#dcd7ff;text-wrap:balance;}
+  .btn{cursor:pointer;border:0;border-radius:calc(16*var(--u));padding:calc(13*var(--u)) calc(38*var(--u));font:800 calc(20*var(--u)) "Segoe UI",Roboto,Arial,sans-serif;color:#fff;background:#2f9e2c;box-shadow:0 calc(5*var(--u)) 0 #1f6f1e;text-shadow:0 1px 2px rgba(0,0,0,.35);}
+  .btn:active{transform:translateY(calc(3*var(--u)));box-shadow:0 calc(2*var(--u)) 0 #1f6f1e;}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="beltWrap"><div id="beltBar"></div></div>
+  <div id="beltTxt"></div>
+  <div id="tip"></div>
+  <div class="hud">
+    <div class="pill" id="lvName"></div>
+    <div class="pill" id="boxBox" aria-label="Số hộp đã đầy"><svg viewBox="0 0 24 24" fill="none" stroke="#FFE3A0" stroke-width="2.2" stroke-linejoin="round"><path d="M3.500 9.500h17V20h-17z"/><path d="M2.500 5h19v4.500h-19z"/><path d="M9.500 13.500h5" stroke-linecap="round"/></svg><b id="boxes"></b></div>
+    <button class="pill" id="btnRestart" type="button" aria-label="Chơi lại" title="Chơi lại">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 3.5v5h5"/></svg>
+    </button>
+  </div>
+  <svg id="hand" viewBox="0 0 48 48"><path d="M17 4.5c2 0 3.5 1.5 3.5 3.5v12l1-.1c1.700-.2 3 .7 3.500 2 .6-.3 1.200-.4 1.900-.4 1.700 0 2.900 1 3.300 2.400.5-.2 1-.3 1.600-.3 2.100 0 3.700 1.600 3.700 3.700V34c0 6-4 10-10.500 10h-2.500c-4 0-6.500-1.600-8.600-4.800L7.200 29.500c-1-1.700-.6-3.600.9-4.600 1.500-1 3.400-.7 4.600.7l.8 1V8c0-2 1.500-3.500 3.500-3.500z" fill="#fff" stroke="#2a1d5c" stroke-width="2.200" stroke-linejoin="round"/></svg>
+  <div class="ov" id="ovEnd">
+    <div class="card">
+      <div id="endTitle"></div>
+      <div id="endSub"></div>
+      <button class="btn" id="btnReplay" type="button">Chơi lại</button>
+    </div>
+  </div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="assets_fbx.js"></script>
+<script src="sand_solver.js"></script>
+<script src="level_grid.js"></script>
+<script src="game_core.js"></script>
+</body>
+</html>

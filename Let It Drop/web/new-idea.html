@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New Idea: Let It Drop</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#fbfaff;color:#1f1b33;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:flex;flex-direction:column}
+header{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 16px;padding:8px 12px;background:#fff;border-bottom:1px solid #d9d5e8}
+.lang{display:flex;gap:4px;padding:4px;border-radius:12px;background:#efecf8}
+button{min-height:40px;padding:0 18px;border:0;border-radius:9px;background:none;color:#544f6e;font:600 15px/1 inherit;font-family:inherit;cursor:pointer}
+button:hover{background:#e0daf3}
+button[aria-pressed="true"]{background:#4a2f94;color:#fff}
+a{color:#4a2f94;font-size:15px;line-height:40px}
+:focus-visible{outline:3px solid #4a2f94;outline-offset:2px}
+main{flex:1;min-height:0;position:relative}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#fallback{padding:48px 20px;text-align:center;font-size:17px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div class="lang" role="group" aria-label="Ngôn ngữ / Language">
+    <button type="button" data-lang="vi" lang="vi">Tiếng Việt</button>
+    <button type="button" data-lang="en" lang="en">English</button>
+  </div>
+  <a id="open" target="_blank" rel="noopener"></a>
+</header>
+<main>
+  <iframe id="pdf" hidden></iframe>
+  <p id="fallback" hidden></p>
+</main>
+<script>
+(function () {
+  var DOCS = {
+    vi: { file: 'LetItDrop_iKame_NewIdea.pdf', open: 'Mở file PDF', title: 'Tài liệu New Idea, tiếng Việt', none: 'Trình duyệt này không xem PDF ngay trong trang. Bấm "Mở file PDF" ở trên.' },
+    en: { file: 'LetItDrop_iKame_NewIdea_EN.pdf', open: 'Open PDF file', title: 'New Idea document, English', none: 'This browser cannot show PDFs inside the page. Use "Open PDF file" above.' }
+  };
+  var KEY = 'letitdrop.newidea.lang', frame = document.getElementById('pdf'), link = document.getElementById('open'),
+    fallback = document.getElementById('fallback'), buttons = document.querySelectorAll('button[data-lang]'),
+    canEmbed = navigator.pdfViewerEnabled !== false; // Android Chrome = false
+
+  function show(lang) {
+    var doc = DOCS[lang];
+    document.documentElement.lang = lang;
+    buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.lang === lang)); });
+    link.href = doc.file; link.textContent = doc.open;
+    fallback.hidden = canEmbed; fallback.textContent = doc.none;
+    if (!canEmbed) return;
+    // Thay iframe mới: đổi src của iframe cũ sẽ thêm mục history
+    var next = frame.cloneNode(false);
+    next.hidden = false; next.title = doc.title; next.src = doc.file + '#view=FitH&navpanes=0';
+    frame.replaceWith(next); frame = next;
+  }
+  buttons.forEach(function (b) {
+    b.addEventListener('click', function () {
+      try { localStorage.setItem(KEY, b.dataset.lang); } catch (e) {}
+      show(b.dataset.lang);
+    });
+  });
+  var saved; try { saved = localStorage.getItem(KEY); } catch (e) {}
+  show(DOCS[saved] ? saved : 'vi');
+})();
+</script>
+</body>
+</html>

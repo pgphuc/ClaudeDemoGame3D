@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#130f33">
+<title>Let It Drop</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#130f33;overscroll-behavior:none}
+body{display:flex;height:100vh;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+nav{flex:0 0 84px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 6px;background:#130f33;border-right:1px solid #342E75;overflow-y:auto}
+nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:100%;min-height:64px;padding:8px 2px;
+  border-radius:12px;color:#d6d1f5;text-decoration:none;text-align:center;font-size:12px;line-height:1.25;font-weight:600}
+nav a:hover{background:#2a2466}
+nav a[aria-current="page"]{background:#342E75;color:#FFE3A0;box-shadow:inset 0 0 0 2px #FFE3A0}
+nav a:focus-visible{outline:3px solid #fff;outline-offset:1px}
+nav svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav a.home{margin-top:auto;min-height:44px;font-weight:400;text-decoration:underline}
+main{position:relative;flex:1;min-width:0}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#130f33}
+#docFrame{background:#fbfaff}
+iframe.off{visibility:hidden}
+@media (max-width:600px){
+  nav{flex-basis:54px;padding:8px 2px}
+  nav a{font-size:10px;padding:8px 0}
+  nav a span{display:block;max-width:100%}
+}
+</style>
+</head>
+<body>
+<nav aria-label="Chuyển trang">
+  <a id="tabDemo" href="#demo" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
+    <span>Demo</span>
+  </a>
+  <a id="tabDoc" href="#new-idea">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>
+    <span>New Idea</span>
+  </a>
+  <a class="home" href="/">Trang chủ</a>
+</nav>
+<main>
+  <h1>Let It Drop</h1>
+  <iframe id="demoFrame" title="Demo Let It Drop" src="demo.html"></iframe>
+  <iframe id="docFrame" title="Tài liệu New Idea" class="off" inert></iframe>
+</main>
+<script>
+(function () {
+  var demo = document.getElementById('demoFrame'), doc = document.getElementById('docFrame'),
+    tabDemo = document.getElementById('tabDemo'), tabDoc = document.getElementById('tabDoc'),
+    showDoc = false, docLoaded = false;
+
+  function pauseDemo() {
+    try { demo.contentWindow.__game.pause(showDoc); } catch (e) { /* demo chưa load xong */ }
+  }
+  function apply(moveFocus) {
+    showDoc = location.hash === '#new-idea';
+    var on = showDoc ? doc : demo, off = showDoc ? demo : doc;
+    if (showDoc && !docLoaded) {
+      docLoaded = true;
+      // replace: lần nạp này không được thêm mục history
+      doc.contentWindow.location.replace(new URL('new-idea.html', location.href).href);
+    }
+    off.classList.add('off'); off.inert = true;
+    on.classList.remove('off'); on.inert = false;
+    (showDoc ? tabDoc : tabDemo).setAttribute('aria-current', 'page');
+    (showDoc ? tabDemo : tabDoc).removeAttribute('aria-current');
+    pauseDemo();
+    if (moveFocus) focusFrame(on);
+  }
+  function focusFrame(f) {
+    f.focus({ preventScroll: true });
+    try { f.contentWindow.focus(); } catch (e) {}
+  }
+
+  demo.addEventListener('load', pauseDemo);
+  doc.addEventListener('load', function () { if (showDoc && docLoaded) focusFrame(doc); });
+  window.addEventListener('hashchange', function () { apply(true); });
+  apply(false);
+  pauseDemo();
+})();
+</script>
+</body>
+</html>

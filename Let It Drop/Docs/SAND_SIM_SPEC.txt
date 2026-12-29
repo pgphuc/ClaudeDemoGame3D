@@ -1,0 +1,512 @@
+SPEC MÔ PHỎNG CÁT — port từ SandScratch_Playable (Cocos/TS) sang JavaScript thuần cho "Let It Drop"
+
+MỤC LỤC
+  1. Tổng quan kiến trúc (state, vòng đời hạt, thứ tự pass)
+  2. Bảng hằng số tuning
+  3. Thuật toán từng pass (pseudo-code)
+  4. Tranh -> level (bake, lưới, conversion front)
+  5. Hệ toạ độ và tỉ lệ
+  6. Render hạt
+  7. Lọ
+  8. Hiệu năng
+  9. Khuyến nghị port cho Let It Drop
+
+Quy ước đường dẫn (gốc: assets/scripts/ của repo nguồn): step / integrate / contact / ccd / neighborGrid / pool /
+sdfWalls / occupancy / conversionFront / carveModel / counting / swipeBatch = solver/*.ts; SandTuning / AdRoot /
+PictureMap / PictureTexture / SandPictureHost / SandGrainRenderer / JarColumns / ColorJar / SdfBuild / LevelLoad =
+game/*.ts. "file:line" là số dòng trong repo. "(suy luận)" = không đọc trực tiếp từ code.
+
+===============================================================================
+1. TỔNG QUAN KIẾN TRÚC
+===============================================================================
+
+Hai thế giới tách biệt:
+  A) Tranh = lưới ô (carve model). Mỗi ô có state (carveModel.ts:23-27 vùng enum PictureCellState):
+       Solid = 0  (còn nguyên, chặn hạt)
+       Held  = 1  (đã được "giải phóng", CÒN chặn hạt, chờ convert; hiển thị alpha x0.8)
+       Empty = 2  (đã thành hạt / trống sẵn; hạt đi qua được)
+     Occupancy cho solver = (state != Empty) ? 1 : 0 (carveModel.ts:262-267).
+  B) Hạt = SoA trong GrainParticlePool (pool.ts): positions, velocities (Float32, stride 2), radii, colorIds,
+     carried (số ô tranh mà hạt gánh), ghost, ghostReleaseY, directJar (booster, không dùng).
+     Hạt KHÔNG có state "tĩnh/ngủ": sleep đã bị gỡ (SandTuning.ts:42-44, integrate.ts:253-255).
+     "Cát đứng yên trên tranh" là Ô TRANH, không phải hạt.
+
+Vòng đời 1 hạt:
+  ô Solid --(vuốt/cào)--> Held --(ConversionFront drain)--> Empty + emit 1 hạt (gom tối đa 3 ô cùng màu)
+  --> solver (rơi, va chạm) --> bị lọ hút (removeAt) | rơi dưới killBelowY (removeAt).
+
+Nhịp: sim fixed-step SIM_DT = 1/30 s (AdRoot.ts:62), tối đa 2 step/frame, nợ thời gian bị chặn ở 2 step
+(AdRoot.ts:1114-1133). Render 1 lần/frame, không nội suy giữa 2 step.
+
+Thứ tự 1 sim step (AdRoot.ts simStep, từ :1399):
+  1. front.tick(SIM_DT)          convert ô -> emit hạt
+  2. syncOccupancy()             copy occupancy (chỉ khi dirty) + rebuild normal field (mỗi step)
+  3. belt gate                   (băng chuyền — bỏ)
+  4. solver.step()
+  5. jarColumns.harvest(pool)
+
+Thứ tự trong solver.step (step.ts:89-132):
+  n = pool.count; n == 0 -> thoát
+  posPrev = positions            (chỉ khi ccdGate>0 hoặc frictionPosMu>0)
+  integrate()                    gravity + SDF + occupancy + creep; ghi posPredicted ở CUỐI
+  grid = buildNeighborGrid()     trên vị trí SAU integrate; dùng chung cho ccd/contact/friction
+  ccd()
+  lặp iterations (3): contactAccumulate(); contactApply()
+  velSnap = velocities           (chỉ khi frictionVelocity>0)
+  posFriction()                  (frictionPosMu=0 -> KHÔNG chạy)
+  finalize()                     occupancy sweep, damping, friction vận tốc, settle
+  escapeGuard()                  (khi hasSdf)
+  killBelowY()
+  Thứ tự là một phần của kết quả (step.ts:11-14).
+
+===============================================================================
+2. BẢNG HẰNG SỐ TUNING
+===============================================================================
+wu = world unit. ST = SandTuning.ts. Số dài (0.11999999731779099) là f32 của 0.12, ghi gọn ở đây.
+
+--- Hạt + tích phân ---
+grainGravityY                -50      wu/s²   trọng lực                                   ST:16
+grainParticleRadius          0.12     wu      bán kính va chạm (mọi hạt bằng nhau)        ST:17
+grainSubsteps                2        -       substep trong integrate                     ST:18
+grainDespawnY                -50      wu      killBelowY                                  ST:19
+grainMaxSolverStepsPerFrame  2        step    trần catch-up                               ST:20
+SIM_DT                       1/30     s       fixed step                                  AdRoot.ts:62
+
+--- Tường SDF ---
+grainWallRestitution         0        -       nảy pháp tuyến                              ST:23
+grainWallFriction            0.05     -       ma sát tiếp tuyến / step                    ST:24
+frictionKeep                 pow(1-0.05, 1/2) giữ lại mỗi substep                         AdRoot.ts:783
+grainWallGridEnabled         true     -       broad-phase grid cho segment                ST:25
+grainWallGridCellMul         2        x thr   cạnh ô grid (= roam)                        ST:26
+grainWallGridIntegrate       true     -       dùng bitmask grid trong integrate           ST:27
+grainWallCompliance          0.2      -       độ nhượng tường TRONG vòng contact          ST:28
+edgeRadius                   0.5      wu      nửa độ dày capsule tường (world)            ST:139
+thr tường                    0.62     wu      = edgeRadius + grainRadius                  sdfWalls.ts:103
+
+--- Contact ---
+grainContactIterations       3        -       (nguồn Unity 4, hạ vì perf)                 ST:32
+grainContactStiffness        1        -       hệ số gỡ chồng lấn                          ST:33
+grainContactSoftness         0.2      -       0 = SUM, 1 = AVERAGE                        ST:34
+grainContactIntruderBias     1        -       chia pen theo tốc độ                        ST:35
+grainContactMaxPush          0.06     wu/iter clamp độ dài đẩy                            ST:36
+grainContactDamping          0.9      -       giết vận tốc đâm vào (inelastic)            ST:37
+grainContactAbsorbCapMul     2        -       trần damping = mul*|corr|/dt                ST:38
+grainContactSettleDamping    0        1/s     bleed đẳng hướng (TẮT)                      ST:39
+
+--- Friction ---
+grainFrictionVelocity (muV)  8        -       Coulomb tầng vận tốc, cap theo pen/dt       ST:45
+grainFrictionSurfaceDrag     1        -       sàn cap friction = 1*|vt|                   ST:46
+grainFrictionPosMu           0        -       friction tầng vị trí (TẮT)                  ST:47
+
+--- CCD + neighbor grid ---
+grainGrainCcdGate            2        x r     chỉ CCD khi bước > 2r = 0.24                ST:89
+grainGrainCcdMaxPull         1        x r     trần quãng giật lùi                         ST:90
+grainNeighborGridEnabled     true     -                                                   ST:91
+grainNeighborGridSubdiv      3        -       cell = 2r/3 = 0.08; ring = 3                ST:93
+MAX_DIM / MAX_SUBDIV         512 / 4  ô / -   trần lưới                                   neighborGrid.ts:7-8
+
+--- Occupancy tranh ---
+grainOccupancyPushStrength   30       wu/s    đẩy hạt kẹt trong ô                         ST:96
+grainOccupancyMaxStep        0.03     wu      clamp đẩy/creep mỗi lần gọi                 ST:97
+grainOccupancySlip           0.8      -       trượt dọc mặt                               ST:98
+grainOccupancySmoothRadius   4        ô       cửa sổ normal macro (9x9)                   ST:99
+grainOccupancyDilateCells    0        ô       dilate (TẮT)                                ST:100
+grainOccupancyEjectSearchCells 6      ô       tìm ô trống gần nhất                        ST:101
+grainSurfaceCreepSpeed       10       wu/s    creep vị trí trên mặt tranh                 ST:104
+grainSurfaceCreepSlopeMin    0.2      dot     ngưỡng "xuôi"                               ST:105
+grainSurfaceCreepWindow      2        ô       cửa sổ tìm ô trống                          ST:106
+grainCreepLateralMax         4        ô       tầm quét mép rơi                            ST:107
+SLIDE_BOUNCES                3        -       số lần trượt tiếp trong 1 sweep             occupancy.ts:129
+DDA guard / epsilon          64 / 1e-3 -      trần ô 1 sweep / lùi trước mặt              occupancy.ts:144+
+
+--- Conversion front (tranh -> hạt) ---
+maxGroupSize                 3        ô/hạt   BFS 4-neighbor cùng màu                     ST:120
+waveInterval                 0.00001  s       thực tế 1 wave mỗi step                     ST:121
+emitSpeed                    20       wu/s    vận tốc lúc sinh                            ST:122
+emitConeHalfAngleDeg         45       độ      nón quanh hướng xuống                       ST:123
+grainEscapeSlideCells        3        ô/hàng  độ chéo "đường thoát" (default class là 8)  ST:124
+grainSpawnClearanceRings     2        vòng    tìm chỗ sinh hạt                            ST:125
+swipeBatchDrainSpeed         10000    ô/s     ngân sách convert mỗi kênh                  ST:128
+swipeBatchSlabCells          3        ô       bề dày lát khi xếp thứ tự                   ST:129
+swipeBatchThinStripCells     3        ô       dải mỏng <= 3 ô tự tan                      ST:130
+swipeBatchThinStripMaxCells  100      ô       trần flood                                  ST:131
+swipeBatchRevertDuration     0.25     s       sáng lại ô cào hụt                          ST:134
+autoSwipeGhostMode           Always   -       chỉ kênh AUTO                               ST:135
+AUTO_SWIPE_REMAINING_THRESHOLD 0      -       TẮT                                         ST:217
+HELD_ALPHA_MUL               0.8      -       alpha ô Held                                PictureTexture.ts:24
+
+--- Trần pool ---
+grainThrottleEntry / Exit    5000/4900 hạt    CHỈ Entry được dùng (tính capacity); không có ST:115-116
+                                              logic throttle nào trong solver/game
+grainsPerPixelDivisor        1.5      -       khai báo, KHÔNG có nơi đọc                  ST:117
+grainPoolCapacity()          5256     hạt     = 5000 + 256                                ST:241-243
+
+--- Tỉ lệ / tranh ---
+PICTURE_CELL_WORLD_SIZE      0.25     wu      trước quadScale                             ST:206
+quadScale                    0.41     -                                                   ST:189
+PICTURE_PIXEL_WORLD          0.1025   wu      cỡ 1 ô cơ chế                               ST:209
+quadPosition                 (0, 21)  wu      tâm tranh                                   ST:187-188
+
+--- Phễu / băng chuyền (CHỈ để tham khảo, game mới bỏ) ---
+geomScale 10.7, rigPosition (0, 3.2)                                                      ST:183-186
+capSegments 32, entryGapWidth 0.3, funnelHeight 0.185, funnelMouthHalfWidth 1,
+chuteLength 0.047, chuteInputWidth 0.3, frameWallHeight 2 (+0.15), frameCornerRadius 0.09 ST:138-153
+grainBelt* (speed 13, coupling 40, ...)                                                   ST:55-86
+CONVEYOR: bodyLength 1.13, channelWidth 0.25, innerHole 0.035, maxGrains 2400             ST:161-175
+
+===============================================================================
+3. THUẬT TOÁN TỪNG PASS
+===============================================================================
+
+--- 3.1 Integrate (integrate.ts:256-310) ---
+  sdt = dt / substeps                                   // 1/60
+  for i:
+    p = pos[i]; v = vel[i]; ghosting = ghost[i]
+    repeat substeps:
+      v.x += gravityX*sdt;  v.y += gravityY*sdt         // semi-implicit: v trước
+      pPrev = p
+      p += v*sdt
+      resolveContainment(p, v, sdt, pPrev)              // tường SDF (3.6) + (belt, bỏ)
+      if ghosting && p.y <= ghostReleaseY[i]: ghosting = false
+      if hasOcc && !ghosting:
+        sweepBlocked(p, v, pPrev, ..., slip=0.8)        // 3.7
+        creepDownhill(p, ...)                           // 3.8 — chỉ dịch p, không đụng v
+    pos[i]=p; vel[i]=v; posPredicted[i]=p
+  Không kẹp vận tốc rơi (integrate.ts:276-277).
+
+--- 3.2 Neighbor grid (neighborGrid.ts:68-127) ---
+  cell = (2r) / subdiv = 0.08 ;  ring = subdiv = 3
+  lo/hi = AABB ô của mọi hạt, ô = floor(p/cell)
+  w = min(hi.x-lo.x+1, 512); h tương tự
+  cellStart[0..w*h] = 0
+  for i: (cx,cy) kẹp vào lưới; cellIndex[i] = (cy-lo.y)*w + (cx-lo.x); cellStart[ci+1]++
+  prefix-sum cellStart; cursor[c] = cellStart[c]
+  for i: entryIdx[cursor[cellIndex[i]]++] = i
+  Query 1 hàng: entry từ cellStart[row+a] tới cellStart[row+b+1] (rowSpan, neighborGrid.ts:31-46).
+  Cấp phát cellStart = 512*512+1 một lần.
+
+--- 3.3 CCD hạt-hạt (ccd.ts:49-121) ---
+  for i:
+    a = posPrev[i]; b = pos[i]; d = b - a
+    if |d|² <= (ccdGate*r)²: continue
+    viStep = vel[i]*dt
+    quét ô: AABB(cell(a), cell(b)) nới ±ring
+    tMin = 1
+    for j != i:
+      m = a - posPrev[j] ;  rel = viStep - vel[j]*dt ;  aa = |rel|²
+      if aa <= (ccdGate*r)²: continue                   // bắt buộc, nếu không cột cát rơi bị đứng (ccd.ts:90-97)
+      R = ri + rj ;  cc = |m|² - R²;  if cc <= 0: continue
+      bb = dot(m, rel);  if bb >= 0: continue
+      disc = bb² - aa*cc;  if disc < 0: continue
+      t = (-bb - sqrt(disc)) / aa ;  tMin = min(tMin, t)
+    if tMin < 1:
+      if maxPull > 0: tMin = max(tMin, 1 - maxPull*r/|d|)
+      pos[i] = a + tMin*d                               // KHÔNG đụng velocity
+  posPrev[j] và vel[j] (không dùng pos[j]).
+
+--- 3.4 Contact PBD Jacobi (contact.ts) — lặp 3 lần ---
+ACCUMULATE (contact.ts:76-170):
+  speed[i] = hypot(vel[i])                              // prepass 1 lần
+  for i:
+    rsum = ri + r ;  dN = 0 ;  nc = 0
+    for j trong 7x7 ô quanh pos[i], j != i:
+      diff = pos[i] - pos[j]; dist2 = |diff|²
+      if dist2 >= rsum²: continue
+      if dist2 > 1e-8:  dir = diff/dist; pen = rsum - dist
+      else:             ang = (hash(min(i,j),max(i,j)) & 8191) * (6.2831853/8192)
+                        dir = ±(cos,sin) (dấu + khi i<j); pen = rsum        // tách cặp trùng tâm
+      denom = speed[i] + speed[j]
+      ratio = denom > 1e-6 ? speed[i]/denom : 0.5
+      share = 0.5 + intruderBias*(ratio - 0.5)
+      dN += dir * (share * stiffness * pen) ;  nc++
+    if nc > 0: dN /= (1 + softness*(nc-1))
+    if |dN| > maxPush: dN *= maxPush/|dN|
+    delta[i] = dN
+APPLY (contact.ts:201-228):
+  for i:
+    pPrev = pos[i] ;  p = pPrev + delta[i]
+    if hasOcc && !ghost[i]: v=(0,0); sweepBlocked(p, v, pPrev, ..., g=0, slip=0)   // chỉ kẹp vị trí
+    if hasSdf: clampWorld(p, pPrev, walls, compliance=0.2)                          // chỉ vị trí
+    pos[i] = p
+
+--- 3.5 Finalize: damping + friction (contact.ts:357-481) ---
+  for i:
+    p = pos[i]; v = vel[i]
+    (frictionPos > 0: p += fd  — đang TẮT)
+    if hasOcc && !ghost: sweepBlocked(p, v, posPredicted[i], ..., gravity, slip)
+    corr = p - posPredicted[i] - fd
+    cl = |corr|
+    if cl > 1e-6:
+      n = corr/cl ;  vn = dot(v, n)
+      if vn < 0:
+        kill = -vn
+        if absorbCapMul > 0: kill = min(kill, absorbCapMul*cl/dt)
+        v += damping * kill * n                          // không cộng rebound corr/dt
+    if frictionVelocity > 0: applyPairFriction(i, v)
+    if settleDamping > 0: v *= clamp(1 - settleDamping*dt, 0, 1)
+    pos[i]=p ; vel[i]=v
+
+  applyPairFriction (contact.ts:435-481), đo chồng lấn tại posPredicted, vận tốc từ velSnap:
+    imp=0; cnt=0
+    for j chồng lấn (dist2 < rsum² và > 1e-8):
+      n = diff/dist ;  pen = rsum - dist
+      rel = velSnap[i] - velSnap[j] ;  vt = rel - dot(rel,n)*n ;  lvt = |vt|
+      if lvt <= 1e-6: continue
+      mag = min(0.5*lvt, muV*pen/dt + surfaceDrag*lvt)
+      imp += (vt/lvt)*mag ;  cnt++
+    if cnt>0: v -= imp/cnt                                // PHẢI chia cnt (contact.ts:429-433)
+  Ghi chú: với surfaceDrag = 1 thì min() luôn = 0.5*lvt (suy luận từ công thức), muV thực tế không tác dụng.
+
+  Không có sleep. posFriction (contact.ts:259-313) tắt vì mu=0, không cần port.
+
+--- 3.6 Tường SDF (sdfWalls.ts) ---
+  Segment: mảng phẳng stride 4 (ax,ay,bx,by), capsule 2 phía; thr = edgeRadius + grainRadius.
+  clampSegment(p, pPrev) (sdfWalls.ts:191-227):
+    t = clamp(dot(p-a, ab)/|ab|², 0, 1) ; c = a + t*ab ; d = |p-c|
+    if d < thr:  n = (p-c)/d (d<=1e-5 -> vuông góc ab) ; p += n*(thr-d) ; return true
+    if đoạn pPrev->p CẮT ab (sdfWalls.ts:165-185): n = vuông góc ab hướng về phía pPrev ;
+                 p = giao điểm + n*thr ; return true
+    return false
+  reflectVel (integrate.ts:105-114):
+    vn = dot(v,n) ;  vt = v - vn*n ;  if vn<0: vn = -restitution*vn ;  v = vt*frictionKeep + vn*n
+  Integrate: clamp + reflectVel, tuần tự từng segment (p bị dịch dần).
+  Contact (clampWorld, sdfWalls.ts:239-253): chỉ vị trí, rồi p = p0 + (p - p0)*(1 - compliance).
+  Broad-phase grid (sdfWalls.ts:267-395, SdfBuild.ts:207-313): tối ưu cho 32+ segment tĩnh; segCount<=64 mới
+  có bitmask. Ít segment thì quét thẳng là đủ (suy luận).
+  clampInner/clampOuter = vành stadium của băng chuyền -> bỏ.
+
+--- 3.7 sweepBlocked: hạt vs ô tranh (occupancy.ts:144-286) ---
+  Đổi sang toạ độ ô: cx = (x-originX)/pix ; cy = (originY-y)/pix  (ô = floor)
+  from = pPrev ; target = p
+  for bounce < 3:
+    ô xuất phát đã đặc (bản raw): p = from; nếu bounce==0 resolveOccupancy(); return
+    DDA Amanatides-Woo từ from tới target (tối đa 64 ô)
+    không chạm: p = target; return
+    tStop = max(0, tHit - 1e-3) ; p = from + tStop*(target-from)
+    into = hướng world của trục vừa băng ; vk = dot(v, into) ; if vk <= 0: return
+    vInSq = |v|² ;  v -= vk*into ;  if slip <= 0: return
+    nM = normals[ô chạm] ; if |nM|² <= 1e-6: return
+    gT = g - dot(g,nM)*nM ; if |gT| > 1e-5: v += slip*vk * gT/|gT|
+    if |v|² > vInSq: v *= sqrt(vInSq/|v|²)                // va chạm không được tạo momentum
+    res = (1-tStop)*(target-from) ; slide = res - dot(res,nM)*nM
+    if |slide|² < 1e-12: return
+    from = p ; target = p + slide
+  Normal field (occupancy.ts:557-609): chỉ cho ô đặc ở BIÊN (có >=1 hàng xóm 4 hướng trống):
+    g = tổng (dx,dy) các ô đặc trong cửa sổ ±4 ; normal = normalize(-g) đổi sang world (nhớ lật y).
+  resolveOccupancy (occupancy.ts:324-360): gradient 4 hàng xóm, đẩy về phía trống (gradient = 0 thì tìm ô trống
+  gần nhất theo vòng Chebyshev <= 6), bước = min(pushStrength*sdt, maxStep), giết vận tốc đâm vào.
+
+--- 3.8 creepDownhill: gạt hạt đọng trên gờ (occupancy.ts:410-548) ---
+  nếu 8 ô quanh hạt không có ô đặc -> return (hạt tựa hạt thì không creep)
+  step = min(creepSpeed*sdt, maxStep) = 0.03
+  nếu ô NGAY DƯỚI đặc: rPos/rNeg = ledgeRun 2 bên (khoảng cách tới ô trống, tối đa 4; ngoài biên X = tường)
+       nếu min(rPos,rNeg) <= 4: dịch ngang 'step' về bên gần hơn (hoà -> bên dương); return
+  ngược lại: trong cửa sổ ±2 chọn ô TRỐNG có đường thẳng thông (pathClear) mà dot(dir, g) lớn nhất > 0.2
+       -> p += dir*step
+
+--- 3.9 escapeGuard + killBelowY ---
+  escapeGuard (integrate.ts:420-449) teleport hạt lọt khỏi rig về miệng phễu, gắn chặt hình học phễu.
+  killBelowY (pool.ts:82-89): y < -50 -> swap-remove.
+
+===============================================================================
+4. TRANH -> LEVEL
+===============================================================================
+
+4.1 Bake (tools/bake-level.mts:92-159)
+  picture.png 200x200 = lưới CƠ CHẾ: alpha=0 -> colorId -1; mỗi RGBA khác nhau -> 1 colorId (0,1,2... theo thứ tự
+  gặp). View 400x400 = nearest x2. Đóng gói SLB1 base64 (port KHÔNG cần).
+  LevelLoad.ts:67-145: palette[colorId] = hex đầu tiên gặp. Lọ khớp colorId bằng so RGB byte (LevelLoad.ts:156).
+
+4.2 Hai lưới
+  mech (solver, occupancy, convert) và view (texture, chỉ hiển thị); viewScale = view/mech. 1 ô mech = khối
+  scale x scale pixel view (PictureTexture.ts:1-8). Texture NEAREST, không mipmap.
+
+4.3 Carve model (carveModel.ts:100-165)
+  state = colorId>=0 ? Solid : Empty. occCellPixels PHẢI = 1 khi dùng cho solver (default ctor là 4!,
+  LoadedLevel -> buildCarveModel truyền 1).
+
+4.4 Điều kiện "đứng yên" và "sập"
+  Nguồn KHÔNG có khái niệm mất điểm tựa: ô Solid đứng yên vĩnh viễn dù bên dưới trống. Chỉ cào (Solid->Held)
+  mới làm ô rời tranh. Ô Held chỉ convert khi có "đường thoát" chéo-xuống:
+    escapeOpt: quét từ hàng đáy lên; ô không-Solid (Empty|Held) thoát được nếu trượt ngang <= K ô (K=3) trong
+    cùng run tới ô có ô DƯỚI đã thoát (hàng đáy = cửa thoát) (carveModel.ts:510-560).
+  Ô Held không thoát -> túi NÉT VUỐT trả về Solid ("revert"), túi AUTO/THIN xếp lại (conversionFront.ts:362-387).
+
+4.5 Conversion front (conversionFront.ts:192-355, 412-472)
+  mỗi step:
+    accum += 10000*dt (chỉ khi có việc; không cộng khi ngón còn giữ túi mở)
+    allowance = floor(accum) ; accum -= allowance
+    while spent < allowance && lấy được ô kế trong túi:
+      nếu không canConvert: spent++ ; đánh dấu revert ; continue
+      group = BFS 4-neighbor các ô Held cùng màu quanh seed, tối đa 3
+      vel = rotate((0,-1), uniform(-45°,+45°)) * 20
+      convertCell từng ô (Held->Empty), xoá pixel tranh (alpha 0); carried = SỐ ô convert được thật
+      spawn = findClearSpawnPos(centroid)
+      emit 1 hạt {colorId, carried, spawn, vel}      // SAU khi convert (conversionFront.ts:409-410)
+      spent += max(1, carried)
+  Thứ tự ô trong túi: lát theo quãng đường ngón (3 ô), trong lát hàng THẤP trên màn (py lớn) trước
+  (swipeBatch.ts:1-8; trong code ghi "py CAO trước").
+  findClearSpawnPos (conversionFront.ts:543-640):
+    needPix = (r*1.25 + 2*pix) / pix   (= 3.46 ô với r=0.12, pix=0.1025; AdRoot.ts:386-387)
+    quét vòng 0..2 quanh centroid (dy dương = xuống trước, |dx| nhỏ trước); ứng viên hợp lệ khi oy>=0, chưa dùng
+    trong wave, vùng vuông ±needPix không có ô đặc, và có line-of-sight từ ô vừa convert (bước 0.5 ô).
+    Fail hết -> tâm ô convert gần centroid nhất + jitter ±0.4 ô.
+
+4.6 Xoá pixel
+  dim(px,py): alpha = base*0.8 ; erase: alpha = 0 cho cả khối view; upload texture 1 lần/frame khi dirty
+  (PictureTexture.ts:119-133, 159-178).
+
+===============================================================================
+5. HỆ TOẠ ĐỘ VÀ TỈ LỆ
+===============================================================================
+  World Y-up. Ô (0,0) = góc TRÊN-TRÁI tranh, py tăng = xuống. Toạ độ cell float: (0,0) = TÂM ô
+  (PictureMap.ts:4-9):
+    wx = originX + cx*pix ;  wy = originY - cy*pix
+    originX = centerX - (W-1)/2*pix ;  originY = centerY + (H-1)/2*pix
+  Lưu ý: occupancy dùng floor((w - origin)/pix) với origin = TÂM ô (0,0) (PictureMap.ts:92-97,
+  occupancy.ts:348-353), nên collider lệch NỬA Ô so với quad hiển thị (suy luận từ code). Khi port nên dùng mép
+  ô: cx = (x - left)/pix, cy = (top - y)/pix.
+
+  Tỉ lệ: pix = 0.1025 wu; hạt đường kính va chạm 0.24 wu = 2.34 ô; hạt vẽ 0.12*1.25*2 = 0.30 wu = 2.93 ô.
+  Một hạt gánh <= 3 ô (diện tích 3 ô) nhưng đĩa va chạm rộng 4.3 ô -> đống cát NỞ hơn phần tranh đã tan
+  (suy luận, ~1.4-1.7 lần tuỳ độ nén).
+
+  Áp cho Let It Drop (tranh 800x1200) — ĐỀ XUẤT (suy luận):
+    mech 100 x 150 ô (1 ô = 8 px ảnh gốc), pix = 0.1025 -> tranh 10.25 x 15.375 wu; giữ nguyên r, gravity, mọi
+    tuning. Số hạt tối thiểu 15000/3 = 5000; nhóm lẻ ở biên làm số hạt tăng -> pool 6000-7000, hoặc mech 96x144
+    (13824 ô -> ~4600+). View: dùng thẳng ảnh 800x1200 (viewScale 8). Mech 200x300 = 20000 hạt: quá nặng.
+
+===============================================================================
+6. RENDER HẠT
+===============================================================================
+  Mỗi hạt = 1 quad billboard, tất cả gộp 1 draw call (SandGrainRenderer.ts:1-15, 111-192).
+  Level grainyLook dùng mat/grain -> effect grain-instanced-3d (không override prop nào).
+  Opaque, depth test/write, không blend, discard ngoài đĩa.
+  Giá trị (grain-instanced-3d.effect:27-36):
+    grainScale 1.25, colorBrightness 1.5, lightDir (-0.5,0.7,0.6), ambient 0.386, specStrength 0.528,
+    specPower 24, rimStrength 0, brightJitter 0.15, grainTilt 0.15, glintChance 0.2
+  Vertex (effect:69-95):
+    radius = r_world * grainScale ;  uv = góc quad ±1
+    Hash13(p3): p3=fract(p3*0.1031); p3+=dot(p3, p3.zyx+31.32); return fract((p3.x+p3.y)*p3.z)
+    h1=Hash13(seed); h2=Hash13(seed+17); h3=Hash13(seed+43)
+    tilt = (vec2(h1,h3)*2-1)*grainTilt ; bright = 1+(h3*2-1)*brightJitter ; glint = step(h2, glintChance)
+  Fragment (effect:119-139):
+    r2=dot(uv,uv); if r2>1 discard
+    N = normalize(vec3(uv+tilt, sqrt(clamp(1-r2,0,1)))) ; L=normalize(lightDir) ; V=(0,0,1)
+    ndl = dot(N,L)*0.5+0.5 ; diff = ndl² ; lit = clamp(ambient+diff,0,1)*bright
+    spec = pow(clamp(dot(N,normalize(L+V)),0,1), specPower)*specStrength*glint
+    rgb = color*colorBrightness*lit + spec + pow(1-N.z,3)*rimStrength
+  uv.y hướng LÊN. Nếu dùng gl_PointCoord (y xuống) phải lật.
+  Biến thể flat (grain-instanced-3d-flat.effect): grainScale 1, sizeJitter 0.2, ambient 0.7, shadeStrength 0.35,
+  brightJitter 0.12, grainTilt 0.12; lit = clamp(ambient + mix(1,ndl²,shade)*(1-ambient),0,1)*bright; không spec.
+  Seed của nguồn = TÂM HẠT -> độ sáng/glint đổi liên tục khi hạt di chuyển (lấp lánh khi rơi) (suy luận). Muốn
+  grain ổn định: lưu seed riêng cho mỗi hạt (nhớ copy khi swap-remove).
+  Màu = palette[colorId], không biến đổi ngoài shader.
+
+  Gợi ý three.js r136: InstancedBufferGeometry quad + ShaderMaterial (tránh giới hạn gl_PointSize của Points).
+  Canvas 2D: bake sẵn vài sprite mỗi màu (các mức sáng/glint) rồi drawImage (suy luận).
+
+===============================================================================
+7. LỌ
+===============================================================================
+  Cấu trúc (JarColumns.ts, ColorJar.ts, counting.ts:54-90):
+    4 cột (x = ±2.1, ±6.3 — AdRoot.ts:99-103); mỗi cột là hàng đợi; CHỈ lọ head nhận.
+    3 slot y = -2.5, -4.75, -6.25 (AdRoot.ts:105-109); lọ 3.6 x 2.6 (AdRoot.ts:110-111).
+    Hộp hút: tâm (x cột, ySlot0 + 4), cỡ 2.3 x 3 (resources/data/board-layout.txt "mouth") — nằm trên đường
+    cát chảy, KHÔNG phải tại chỗ lọ; hộp cố định theo cột.
+  Luật hút (mỗi sim step, sau solver):
+    room = capacity - filled
+    for i trong pool: cùng colorId && trong AABB (gồm mép):
+       carried = max(1, carried[i]) ; take = min(carried, room - got) ; if take<=0: break
+       got += take ; take>=carried ? removeAt(i) (KHÔNG i++) : carried[i] -= take, i++
+  capacity tính theo Ô TRANH (pixel mech), không theo số hạt. Level-demo: 400/lọ; level 0001 ~1459/lọ
+  (ColorJar.ts:39). Tổng capacity mỗi màu phải bằng đúng số ô màu đó (suy luận: thiếu thì lọ không bao giờ đầy).
+  Đầy: full=true (ngừng hút) -> punch to 1.18 (0.10s) rồi về (0.16s) -> anim đóng nắp -> giữ tối đa 0.8s
+  (CLEAR_HOLD_SEC, JarColumns.ts:35) -> ẩn lọ -> lọ sau dồn lên, tween 0.15s (JarColumns.ts:37).
+  Mỗi lần nhận: punch scale (1.05, 0.95) 0.06s + 0.10s; mực cát: y = -0.95 + ratio*1.7, mặt cát 2.4x0.42;
+  khói mỗi 0.14s, 3 puff, size 0.85, sống 0.55s, bay lên 1.6 wu/s, tản ±0.8 (board-layout.txt "fill").
+  Bay vào lọ (visual thuần, "fly"): size 0.25, parabol jumpPower 2, đỉnh tại 0.3, 0.6s, jitter ±0.3/±0.25,
+  3 làn xoè 0.6, tối đa 96 hạt bay, sampleEvery 12.
+  Lọ đầy kiểu burst ("merge"): 24 mảnh, size 0.9->0.35, life 0.5s, speed 7, gravity -9, spin 220, white 0.35.
+
+===============================================================================
+8. HIỆU NĂNG
+===============================================================================
+  Trần pool 5256 (ST:241-243). Index Uint16 cho tối đa 16383 quad (SandGrainRenderer.ts:27).
+  Occupancy 200x200 = 40000 ô; neighbor grid tối đa 512x512.
+  contactAccumulate = 68% thời gian step ở 6000 hạt (contact.ts:67). Chi phí contact siêu tuyến tính: gấp đôi hạt
+  ~3.5 lần (ST:253-255). Build grid ~0.09 ms (ST:260).
+  Tối ưu quan trọng, theo thứ tự:
+    1. Toàn bộ TypedArray cấp 1 lần; vòng nóng không tạo object (dùng scratch {x,y}).
+    2. Grid row-major + prefix-sum (không hash map).
+    3. Prepass speed[]; inline rowSpan; hoist rsum (contact.ts:69-73, lãi 1.57x chủ yếu nhờ speed[]).
+    4. subdiv 3 thay vì 1 (ít ứng viên rỗng hơn).
+    5. Giữ cap hạt thấp; iterations 3.
+    6. Normal field: nguồn rebuild MỖI STEP (O(W*H), tới 81 mẫu/ô biên). Port nên chỉ rebuild khi occupancy đổi.
+  Có sẵn mode B (cellular automaton, solver/modeB.ts) rẻ ~10x (AdRoot.ts:174-176) nhưng cảm giác khác.
+
+===============================================================================
+9. KHUYẾN NGHỊ PORT CHO LET IT DROP
+===============================================================================
+
+9.1 GIỮ NGUYÊN
+  pool (swap-remove), integrate (gravity + substeps), neighbor grid, CCD, contact accumulate/apply, finalize +
+  pair friction, clampSegment/reflectVel, sweepBlocked + normals, creepDownhill, render, luật harvestJar, hàng
+  đợi lọ, toàn bộ hằng ở mục 2 (contact/friction/occupancy/CCD).
+
+9.2 BỎ
+  SwipeBatch, carveBrush, 3 kênh túi, thin-strip, revert, auto-swipe, ghost, scroll/column, frozen; belt, stadium
+  inner/outer, cửa trượt, escapeGuard kiểu phễu, posFriction, dilate, wall grid (nếu < ~30 segment), SLB1, mode B.
+  escapeGuard thay bằng kẹp X vào khung chơi + hai tường segment (suy luận).
+
+9.3 THAY: mất điểm tựa (PHẢI viết mới, nguồn không có)
+  (suy luận / đề xuất)
+    - Chia tranh thành MẢNH theo dây/ốc (mỗi ô có pieceId). Khi dây cắt làm mảnh mất hết điểm tựa: toàn bộ ô của
+      mảnh Solid -> Held.
+    - Hàng đợi convert theo py GIẢM (hàng dưới trước); tốc độ 2000-10000 ô/s, chỉnh bằng mắt (10000/s = 333
+      ô/step ~111 hạt/step; mảnh 3000 ô tan trong 0.3s).
+    - BỎ luật escape K=3: ô Held luôn convert được (cát của mảnh đã đứt không còn gì giữ). Nếu muốn mảnh bên dưới
+      đỡ cát thì occupancy đã tự lo vật lý.
+    - Spawn: giữ findClearSpawnPos; phần giữa khối đặc sẽ rơi vào fallback nên convert từ đáy lên để luôn có chỗ
+      trống phía dưới. Nếu vẫn nổ: giảm tốc convert, không tăng maxPush.
+
+9.4 BẪY (đã có trong code)
+  a) frictionKeep phải = pow(1-f, 1/substeps), không dùng (1-f) mỗi substep (integrate.ts:100-103).
+  b) Không kẹp vận tốc rơi để chữa hạt chen vào đống; dùng intruderBias (integrate.ts:276-277, contact.ts:19-25).
+  c) Pair friction phải cộng dồn rồi CHIA cnt, nếu không bơm năng lượng (contact.ts:429-433).
+  d) Damping không có absorbCapMul -> hạt đang rơi bị khựng khi sượt nhau (contact.ts:320-324); ngược lại đừng
+     đổi sang damping vận tốc tương đối (contact.ts:394-396).
+  e) Cặp trùng tâm phải tách bằng hash, nếu bỏ qua sẽ kẹt chồng vĩnh viễn (contact.ts:130-137).
+  f) CCD phải gate theo vận tốc TƯƠNG ĐỐI và trần maxPull (ccd.ts:90-97, 111-119).
+  g) contactApply phải kiểm cả occupancy VÀ tường mỗi iter, nếu không hạt bị đẩy xuyên (contact.ts:195-199,
+     213-216).
+  h) Emit SAU convertCell, nếu không hạt sinh trong vùng đặc (conversionFront.ts:409-410); carried = số ô convert
+     thật, không phải group.length (405-408).
+  i) Spawn cần line-of-sight và không cho oy<0 (conversionFront.ts:537-541, 591-594).
+  j) Pool đầy -> emit trả false, ô ĐÃ bị xoá rồi = MẤT CÁT, lọ không bao giờ đầy (AdRoot.ts:890-901; nguồn
+     không throttle). Port: kiểm count < cap TRƯỚC khi convert.
+  k) killBelowY cũng làm mất cát -> đáy chơi phải kín hoặc lọ gom hết.
+  l) Sweep occupancy không được tạo momentum (cap |v| <= |v vào|) (occupancy.ts:237-270).
+  m) ledgeRun: ngoài biên X là TƯỜNG, không phải mép rơi (occupancy.ts:520-522).
+  n) Renderer: khi số hạt giảm, đảm bảo slot đuôi không còn được vẽ (SandGrainRenderer.ts:170-175). Three.js:
+     đặt instanceCount = count.
+  o) Không chạy sim theo dt của frame (AdRoot.ts:13-14).
+  p) grainEscapeSlideCells thực dùng = 3, comment trong carveModel ghi 8.
+
+9.5 VA CHẠM CAPSULE ĐỘNG CHO DÂY
+  Hạ tầng sẵn: clampSegment + crossesSegment + reflectVel; "cửa trượt" là ví dụ 1 segment động nằm NGOÀI wall
+  grid với độ dày riêng (thrOverride) (integrate.ts:166, sdfWalls.ts:297).
+  Đề xuất (suy luận):
+    ropeSegs = Float32Array(stride 4), thr = ropeRadius + 0.12 (không dùng edgeRadius 0.5 của tường khung).
+    Gọi ở 2 chỗ: (1) integrate, sau tường tĩnh, mỗi substep, kèm reflectVel; (2) contactApply, sau tường, chỉ vị
+    trí, nhượng theo wallCompliance 0.2. Dây đứt -> xoá segment (hạt tự rơi vì không có sleep).
+    CHÚ Ý: clampSegment xét d<thr TRƯỚC crossing, nên hạt nhảy qua đường tâm mà còn trong thr sẽ bị đẩy sang phía
+    SAI. Với dây mảnh (bước hạt v*sdt có thể ~0.3 wu ở 20 wu/s) hãy kiểm crossesSegment TRƯỚC, rồi mới đẩy theo d.
+    Dây võng = polyline nhiều đoạn; nếu dây còn đung đưa, trừ độ dịch của đoạn khỏi pPrev (dùng vận tốc tương
+    đối) và cộng vận tốc dây vào hạt, nếu không dây quét xuyên qua hạt đứng yên.
+    Hạt nằm trên dây nhiều lớp đè xuống: maxPush 0.06 x 3 iter có thể làm lún; thr >= 0.2 wu cho an toàn.
+  Lưu ý dây giữ TRANH (ô Solid) là logic gameplay (mục 9.3), khác với dây CHẶN HẠT ở đây.
+
+===============================================================================
+HẾT
+===============================================================================

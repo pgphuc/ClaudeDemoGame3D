@@ -1,0 +1,281 @@
+================================================================================
+ MECHANIC_ORIGINAL — MÔ TẢ CƠ CHẾ GAME GỐC (do Agent A sinh ra)
+ Nguồn: Refs/gameplay_letitdrop.mp4 ("Let it drop", Level 14, 576x1280, 124 s);
+        Docs/frames_g1 (124 frame) + tách thêm 2–8 fps bằng ffmpeg
+ Ngày: 2026-12-26
+================================================================================
+MỤC LỤC
+ 1. Thể loại & mục tiêu
+ 2. Thành phần màn hình
+ 3. Core loop
+ 4. Quy tắc chi tiết
+ 5. Thông số ước lượng
+    5B. Bản đồ level (tọa độ)
+    5C. Diễn biến theo giây
+ 6. Game feel / hình ảnh
+ 7. Điểm cần người xác nhận
+Ký hiệu: (suy đoán) = không thấy trực tiếp. Màu nút: R đỏ(+), Y vàng(=),
+M tím hồng(//), G xanh lá(||), B xanh dương(x).
+
+--------------------------------------------------------------------------------
+1. THỂ LOẠI & MỤC TIÊU
+--------------------------------------------------------------------------------
+- Thể loại: puzzle vật lý 2D (thả bi) + khay ghép 3 (triple-match). "Nút" = NÚT ÁO
+  4 lỗ, đóng vai trò chốt giữ các sợi chỉ.
+- WIN: 100% bi rơi vào ống hứng đáy (thanh % đầy). Không cần gỡ hết nút.
+- THUA: khay 7 ô đầy mà không ghép được bộ 3 (suy đoán — video không thua; chỉ thấy
+  ô thứ 7 nhấp nháy đỏ cảnh báo khi đã có 6 nút).
+- Không thấy giới hạn thời gian hay số lượt. Bi KHÔNG phân loại màu, không có
+  hộp/lọ/băng chuyền/hàng đợi.
+
+--------------------------------------------------------------------------------
+2. THÀNH PHẦN MÀN HÌNH (asset_map.json rỗng -> tất cả primitive/canvas)
+--------------------------------------------------------------------------------
+- HUD trên: nhãn "Level 14" (trái), ví xu hình nút vàng "1,545" (phải).
+- Khung chơi: viền dây bện vàng CỐ ĐỊNH (2 thành đứng + gờ chéo/ngang bên trong
+  + đáy vát thành phễu).
+- Trong khung: lưới CHỈ TRẮNG (cắt/mất được) nối nút–nút, nút–điểm neo; 47 vị trí
+  nút (60 nút tính cả lớp chồng); bi nhỏ nằm trên cùng.
+- Đáy: ống thủy tinh ngang = thanh tiến độ % (có chuỗi đèn chấm bên dưới).
+- Dưới: khay 7 ô tròn; 3 booster (gắp, lắc, kéo — mỗi loại 2) + nút pause.
+  Booster KHÔNG được dùng trong video.
+
+--------------------------------------------------------------------------------
+3. VÒNG LẶP CHƠI CHÍNH
+--------------------------------------------------------------------------------
+B1) Vào level: bi đổ từ trên xuống, nằm thành dải trên hàng chỉ đầu tiên.
+B2) Nút được bi chạm vào thì "sáng" (vòng tròn lan ra, icon trắng, viền glow).
+B3) Người chơi CHẠM (tap, 1 ngón) vào 1 nút đã sáng. Không có vuốt/kéo.
+B4) Lớp nút trên cùng bay xuống khay. Nếu đó là lớp cuối: mọi đoạn chỉ gắn vào
+    nút biến mất. Nếu còn lớp dưới: lộ màu tiếp theo, chỉ GIỮ NGUYÊN.
+B5) Mất chỉ -> bi trên đó rơi, lăn theo các sợi chỉ/gờ còn lại, đọng thành túi
+    mới hoặc rơi xuống ống đáy (tăng %).
+B6) Khay đủ 3 nút cùng màu -> 3 nút nhập vào giữa, nổ hạt, biến mất; dồn ô.
+B7) Lặp B2–B6 tới khi % = 100 -> WIN.
+
+--------------------------------------------------------------------------------
+4. QUY TẮC CHI TIẾT
+--------------------------------------------------------------------------------
+- Đầu vào: chỉ tap nút. Tap nút CHƯA được bi chạm -> không gỡ, hiện toast
+  "A bead must touch it first" (~2 s) + vòng tròn nét đứt quanh nút.
+  Đã chạm 1 lần thì mở vĩnh viễn hay phải đang chạm: không chắc (mọi nút được
+  gỡ trong video đều đang có bi kề bên).
+- Chỉ: mỗi sợi là 1 đoạn THẲNG giữa 2 điểm kề nhau (nút hoặc neo), không võng;
+  đi qua nút = 2 đoạn riêng. Đoạn mất khi 1 trong 2 đầu là nút bị gỡ hết lớp.
+  Đoạn đang đỡ bi chuyển màu vàng phát sáng. Khi mất: sợi đứt, quăng nhẹ rồi tan.
+- Điểm neo (trên thành/gờ vàng) không tương tác, không bao giờ mất.
+- Gờ/thành vàng: vật cản tĩnh vĩnh viễn (còn nguyên sau khi thắng).
+- Nút hết chỉ nối vẫn đứng yên tại chỗ (không rơi). Nút là vật tròn cứng, bi tựa
+  vào được; nút đơn lẻ có cản bi hay không: (suy đoán) có.
+- Bi: trọng lực, tròn, va chạm nhau, lăn trên đoạn chỉ nghiêng, đọng xếp khít
+  (hex) trong hõm chữ V hoặc trên đoạn ngang. Bi đứng yên bị làm mờ/xám bớt, đang
+  chuyển động thì sáng màu. Màu bi (hồng, xanh lơ, vàng nhạt, tím, trắng) chỉ
+  trang trí, không có luật.
+- Nguồn bi: còn kho bi phía trên mép khung (ngoài màn hình) chảy bổ sung khi có
+  chỗ trống (suy đoán, khá chắc: túi bi lớn đầy lên mà dải trên vẫn đầy). Kho hữu
+  hạn: cuối level phía trên sạch bi.
+- Khay: 7 ô; nút mới chèn cạnh nút cùng màu; đủ 3 -> xóa. 
+- Nút chồng lớp: thấy viền màu lớp dưới lệch xuống-phải 8–14 px.
+- Deadlock/hết nước đi: không quan sát được.
+- Kết thúc: thanh đầy 100% đổi cầu vồng phát sáng -> booster xám đi -> túi tím đựng
+  xu hiện ở giữa trên (đếm từ 30) -> mọi nút còn lại (27 trên bàn + 6 trong khay)
+  nổ thành xu bay vào túi (tổng 63), chỉ trắng biến mất -> (quảng cáo) -> overlay
+  "Well done!" + confetti + nút "Get". Demo không cần home/quảng cáo.
+
+--------------------------------------------------------------------------------
+5. THÔNG SỐ ƯỚC LƯỢNG
+--------------------------------------------------------------------------------
+- Lưới: tổ ong/tam giác, 10 hàng nút; 47 vị trí, 60 nút, 112 đoạn chỉ.
+- Số màu nút: 5. Tổng theo màu (tính lớp ẩn, đều chia hết cho 3):
+  R 12, Y 18, M 12, G 9, B 9. Lớp dưới của nút chồng đọc từ
+  viền lộ ra, thứ tự các lớp sâu chưa mở: (suy đoán).
+- Kích thước (theo bề rộng frame): đường kính nút ~0.075; bi ~0.025 (= 1/3 nút);
+  dày chỉ ~0.006; dày gờ vàng ~0.014.
+- Số bi: tổng ~450–600 (suy đoán theo % tăng mỗi túi); dải trên lúc đầu ~150 nhìn thấy.
+- Nhịp: chậm, thư giãn. Nút bay vào khay ~0.4–0.5 s (phóng to rồi thu); bi rơi cả
+  khung ~1–1.5 s; túi bi lớn chảy hết ~2–3 s. 33 lần gỡ nút trong ~93 s.
+- Video: 124 s. 0–3 s home/popup booster/loading; 3–103 s chơi; 103–118 s thưởng
+  và quảng cáo; 119–124 s home.
+
+--------------------------------------------------------------------------------
+5B. BẢN ĐỒ LEVEL LÚC ĐẦU (x theo bề rộng, y theo chiều cao frame, 0..1; tỉ lệ
+    frame 9:20; y 0..0.039 là thanh trạng thái đen của điện thoại, không phải game)
+--------------------------------------------------------------------------------
+[HUD]
+- Nhãn Level: khung x 0.041–0.291, y 0.045–0.084.
+- Ví xu: x 0.62–0.96, y 0.043–0.087.
+[KHUNG]
+- Thành trái x=0.028, thành phải x=0.970, y từ 0.096 đến 0.719.
+- Đáy phễu: (0.028, 0.719) -> (0.198, 0.760)  và  (0.970, 0.719) -> (0.798, 0.760)
+- Ống tiến độ: x 0.195–0.805, y 0.762–0.791 (tâm 0.500, 0.777), chữ % ở giữa.
+[KHAY 7 Ô] tâm y=0.844; x = 0.128, 0.252, 0.375, 0.500, 0.623, 0.747, 0.872;
+  đường kính ô 0.103; nền khay x 0.056–0.947, y 0.814–0.874.
+[BOOSTER] y=0.922; x = 0.266, 0.500, 0.734; pause (0.908, 0.925).
+[GỜ VÀNG — đường gấp khúc cố định]
+- T1: (0.028, 0.269) -> (0.113, 0.327) -> (0.191, 0.388) -> (0.266, 0.449)
+- T2 (ngang): (0.028, 0.389) -> (0.191, 0.389)
+- T3: (0.028, 0.509) -> (0.113, 0.570) -> (0.191, 0.629)
+- T4 (ngang): (0.028, 0.629) -> (0.191, 0.629)
+- P1: (0.970, 0.389) -> (0.889, 0.449) -> (0.809, 0.509) -> (0.733, 0.570)
+- P2 (ngang): (0.809, 0.509) -> (0.970, 0.509)
+[ĐIỂM NEO — đầu chỉ không có nút]  L/R = thành trái/phải; A,B,C = trên gờ vàng
+  L210(0.028, 0.148)   L296(0.028, 0.208)   L382(0.028, 0.269)
+  L553(0.028, 0.389)   L638(0.028, 0.449)   L724(0.028, 0.509)
+  L895(0.028, 0.629)   L981(0.028, 0.690)   R210(0.970, 0.148)
+  R296(0.970, 0.208)   R382(0.970, 0.269)   R467(0.970, 0.328)
+  R553(0.970, 0.389)   R724(0.970, 0.509)   R810(0.970, 0.570)
+  R895(0.970, 0.629)   R981(0.970, 0.690)   A1  (0.113, 0.327)
+  A2  (0.191, 0.388)   A3  (0.266, 0.449)   B1  (0.113, 0.570)
+  B2  (0.191, 0.629)   C1  (0.889, 0.449)   C2  (0.809, 0.509)
+  C3  (0.733, 0.570)
+[NÚT]  id  (x, y)  lớp trên+lớp dưới
+  N1   (0.200, 0.146)  M
+  N2   (0.352, 0.150)  R
+  N3   (0.503, 0.149)  R
+  N4   (0.656, 0.149)  M
+  N5   (0.809, 0.149)  M
+  N6   (0.122, 0.208)  R
+  N7   (0.272, 0.209)  R
+  N8   (0.419, 0.206)  Y
+  N9   (0.584, 0.210)  R
+  N10  (0.731, 0.205)  Y
+  N11  (0.880, 0.207)  R
+  N12  (0.181, 0.266)  Y
+  N13  (0.352, 0.271)  Y
+  N14  (0.495, 0.266)  Y+M
+  N15  (0.653, 0.267)  M
+  N16  (0.811, 0.271)  Y
+  N17  (0.269, 0.326)  Y
+  N18  (0.425, 0.331)  M
+  N19  (0.581, 0.326)  Y+R
+  N20  (0.723, 0.326)  Y
+  N21  (0.892, 0.328)  Y
+  N22  (0.350, 0.390)  G
+  N23  (0.503, 0.390)  G
+  N24  (0.645, 0.385)  G+R
+  N25  (0.806, 0.385)  Y
+  N26  (0.111, 0.453)  B
+  N27  (0.433, 0.451)  R+B
+  N28  (0.572, 0.450)  Y
+  N29  (0.734, 0.447)  B
+  N30  (0.192, 0.509)  R
+  N31  (0.338, 0.510)  R+Y+B
+  N32  (0.491, 0.511)  Y+G
+  N33  (0.658, 0.506)  M
+  N34  (0.263, 0.566)  M+B
+  N35  (0.423, 0.571)  M
+  N36  (0.583, 0.568)  M
+  N37  (0.889, 0.570)  B
+  N38  (0.344, 0.629)  Y+M
+  N39  (0.503, 0.631)  B
+  N40  (0.653, 0.631)  B+G+Y
+  N41  (0.809, 0.629)  G
+  N42  (0.103, 0.686)  R
+  N43  (0.266, 0.686)  G+B+Y
+  N44  (0.423, 0.688)  G
+  N45  (0.567, 0.688)  G
+  N46  (0.722, 0.687)  M
+  N47  (0.881, 0.691)  Y
+[ĐOẠN CHỈ — tất cả THẲNG, tổng 112; mỗi dòng 1 dải từ trên xuống]
+  L210-N1, N1-N2, N2-N3, N3-N4, N4-N5, N5-R210
+  L210-N6, N1-N7, N2-N8, N3-N8, N4-N9, N5-N10, R210-N11
+  L296-N6, N6-N7, N7-N8, N8-N9, N9-N10, N10-N11, N11-R296
+  N6-L382, N6-N12, N8-N13, N8-N14, N10-N15, N10-N16, N11-N16, N11-R382
+  L382-N12, N13-N14, N16-R382
+  N12-A1, N12-N17, N13-N17, N14-N19, N15-N19, N15-N20, N16-N20, R382-N21
+  A1-N17, N17-N18, N18-N19, N19-N20, N20-N21, N21-R467
+  N17-A2, N18-N23, N20-N24, N21-N25, N21-R553
+  A2-N22, N22-N23, N25-R553
+  L553-N26, A2-N26, N22-A3, N23-N27, N23-N28, N24-N28, N24-N29, N25-N29, N25-C1
+  L638-N26, N26-A3, A3-N27, N29-C1
+  N26-L724, A3-N30, A3-N31, N27-N32, N28-N33, N29-C2
+  L724-N30, N31-N32, N32-N33, N33-C2
+  N30-B1, N31-N35, N33-N36, N33-C3, C2-N37, R724-N37
+  B1-N34, N34-N35, N36-C3, C3-N37, N37-R810
+  N34-B2, N34-N38, N35-N39, N36-N39, C3-N40, C3-N41, N37-R895
+  B2-N38, N38-N39, N39-N40, N41-R895
+  L895-N42, B2-N42, B2-N43, N39-N44, N40-N45, N41-N46, R895-N47
+  L981-N42, N42-N43, N43-N44, N44-N45, N45-N46, N46-N47, N47-R981
+  (Giữa các nút không liệt kê, vd N12–N13, N23–N24, N30–N31, KHÔNG có chỉ.)
+[VÙNG BI lúc đầu]
+- 1 vùng duy nhất: dải ngang x 0.035–0.965, y 0.101–0.148 (từ mép khung xuống hàng
+  chỉ L210–N1..N5–R210), nhiều màu trộn ngẫu nhiên; khoảng 4–5 hàng bi.
+- Ngoài ra khung trống. Không có hộp/slot nhận bi ngoài ống đáy.
+
+--------------------------------------------------------------------------------
+5C. DIỄN BIẾN (giây video; đọc ở 2 fps nên sai số ±0.5 s)
+--------------------------------------------------------------------------------
+3.1 vào level · 3.5–4.2 bi đổ xuống dải trên, 5 nút hàng 1 sáng
+ #   giây   gỡ (màu)        hệ quả chính                       khay sau đó
+ 1    8.4   N2 R            thủng chữ V, bi tràn giữa N1–N3    R
+ 2    9.4   N7 R            V sâu thêm tới hàng 3–4            RR
+ 3   12.7   N17 Y           bi đổ xuống đoạn A2–N22–N23        RRY
+ 4   14.9   N23 G           bi tràn xuống hàng 6–7             RRYG
+ 5   17.5   N28 Y           mở đường xuống N32/N33             RRYYG
+ 6   20.5   N32 Y(trên)     lộ G; ghép 3 Y (21.2 s)            RRG
+ 7   22.3   N32 G           bi rơi vào hõm N31–N39–N33         RRGG
+ 8   23.7   N22 G           ghép 3 G; bi dồn gờ trái           RR
+ -  29.5–31  tap N44/N45 chưa được chạm -> toast cảnh báo
+ 9   31.6   N39 B           bi rơi xuống đoạn N43–N45          RRB
+10   34.1   N44 G           đợt đầu vào ống: 2%                RRBG
+11   42.0   N1 M            bi góc trên trái đổ xuống          RRBGM
+12   45.2   N33 M           túi giữa dồn sang phải             RRBGMM
+13   46.4   N36 M           ghép 3 M; 10→30% (48 s)            RRBG
+14   51.4   N27 R(trên)     ghép 3 R; lộ B                     BG (33%)
+15   53.4   N27 B           túi gờ trái xả: 33→53% (56 s)      BBG
+16   58.0   N8 Y                                               BBGY
+17   58.9   N13 Y                                              BBGYY
+18   62.5   N4 M            bi trên đổ xuống giữa: 55→69%      BBGYYM
+19   67.9   N12 Y           ghép 3 Y                           BBGM (70%)
+20   70.5   N19 Y(trên)     lộ R                               BBGMY
+21   74.1   N40 B(trên)     lộ G; ghép 3 B                     GMY
+22   75.0   N19 R                                              GMYR
+23   77.0   N9 R            bi trên phải xả: 72→84% (80 s)     GMYRR
+24   83.4   N5 M                                               GMMYRR
+25   84.8   N15 M           ghép 3 M                           GYRR
+26   86.3   N10 Y           84→95% (90 s)                      GYYRR
+27   91.4   N11 R           ghép 3 R                           GYY
+28   92.6   N16 Y           ghép 3 Y                           G
+29   94.8   N25 Y                                              GY
+30   95.3   N21 Y                                              GYY
+31   96.5   N29 B           95→98%                             GYYB
+32   99.9   N35 M                                              GYYBM
+33  100.9   N45 G           99→100% (101.7 s) = WIN            GGYYBM
+103.5 túi xu hiện · 104.5–108 nút còn lại nổ thành xu · 116 "Well done!"
+
+--------------------------------------------------------------------------------
+6. ĐIỂM "GAME FEEL" VÀ PHONG CÁCH HÌNH ẢNH
+--------------------------------------------------------------------------------
+- Phong cách: 2D phẳng-bóng, chủ đề may vá (nút áo, chỉ, dây bện), nền vải tím than
+  có đường khâu nét đứt; nút có bóng đổ, độ dày, highlight.
+- Màu (ước lượng): nền khung gradient #342E75 (trên) -> #241D5C (dưới); HUD #24205E;
+  panel đáy #29236C; khay #1C1845, ô #0C0D2F; dây vàng #D3A953; chỉ trắng #EDE8E0;
+  chỉ đang đỡ bi #FFE3A0 glow; nút R #E8203A, Y #F5C518, M #D83CE0, G #1FC98A,
+  B #2A66E8; bi #FF8FC8 #8FE3FF #FFE27A #B9A0FF #FFFFFF (khi đứng yên mờ còn
+  ~60% sáng); nút "Play"/booster xanh #45C23E.
+- Juice: vòng tròn lan khi nút được mở; nút bay theo đường cong, phóng to ~1.4x và
+  xoay; chỉ đứt quăng; bi sáng lên khi chuyển động; ghép 3 = hút vào giữa + nổ hạt
+  cùng màu; bi vào ống -> lóe trắng + hạt lấp lánh, thanh đổ màu cầu vồng, % tăng;
+  ô 7 đỏ nhấp nháy khi còn 1 chỗ; thắng: thanh phát sáng, đèn chấm nhiều màu, túi
+  xu, xu bay, confetti.
+- Âm thanh: không phân tích.
+
+--------------------------------------------------------------------------------
+7. ĐIỂM KHÔNG CHẮC / CẦN NGƯỜI XÁC NHẬN (kèm phương án mặc định đề xuất)
+--------------------------------------------------------------------------------
+1. Khay 7 ô + ghép 3 gắn liền với việc gỡ nút; bản demo nút thành ốc vít không
+   tương tác thì khay không còn đầu vào. Mặc định: BỎ khay và nút chồng lớp.
+2. Vậy điều kiện thua là gì? Mặc định: không có thua, chỉ có thắng.
+3. Luật "bi phải chạm trước" có giữ cho thao tác cắt không? Mặc định: GIỮ — chỉ
+   cắt được dây đã/đang đỡ cát (dây sáng vàng); dây chưa mở thì vuốt không đứt và
+   hiện gợi ý ngắn. Nếu bỏ, người chơi vuốt bừa là thắng.
+4. Đơn vị bị cắt: gốc là mất MỌI đoạn quanh 1 nút. Mặc định: 1 nét vuốt cắt đúng
+   các đoạn (giữa 2 ốc kề nhau) mà nó đi ngang qua; dùng nguyên 112 đoạn ở 5B.
+5. Game có 2 loại "dây": chỉ trắng (mất được) và dây bện vàng (khung cố định,
+   trông giống dây thừng). Mặc định: chỉ trắng -> dây thừng cắt được; dây vàng ->
+   thanh/khung cố định, vẽ khác hẳn (gỗ hoặc kim loại) để không nhầm.
+6. Ngưỡng thắng: gốc hiện 100%; cát dễ đọng lại trên gờ/ốc. Mặc định: thắng khi
+   >= 97% cát vào ống, hiển thị làm tròn thành 100%.
+7. Nguồn đổ bổ sung từ trên mép khung là suy đoán. Mặc định: có kho ẩn hữu hạn
+   phía trên, chảy xuống khi có chỗ trống.
+================================================================================
